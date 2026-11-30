@@ -13,8 +13,6 @@ def source_files() -> None:
             input_datasets=(Dataset("suivi_pac_rcu"),),
             output_dataset=Dataset("suivi_pac_rcu"),
             operation=process.process_suivi_pac_rcu,
-            use_input_results_as_operation_args=True,
-            add_metadata=True,
         ),
         execution_options=config.execution_options,
     )
