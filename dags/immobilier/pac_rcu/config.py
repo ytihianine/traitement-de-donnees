@@ -7,5 +7,5 @@ config_projet_subpath = Path("dags/immobilier/pac_rcu")
 nom_projet_pac_rcu = "Suivi étude PAC / RCU"
 
 execution_options = {
-    "pac_rcu": ExecutionOptions(),
+    "suivi_pac_rcu": ExecutionOptions(),
 }
