@@ -279,7 +279,7 @@ def delete_tmp_tables(
 
 def _create_append_copy_query(prod_table: str, tmp_table: str, col_list: list[str]) -> str:
     """Create SQL query for APPEND load strategy."""
-    cols = ", ".join(col_list)
+    cols = '"' + '", "'.join(col_list) + '"'
     return f"INSERT INTO {prod_table} ({cols}) SELECT {cols} FROM {tmp_table};"
 
 
