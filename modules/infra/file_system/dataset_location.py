@@ -213,7 +213,7 @@ class DbDatasetLocationProvider(DatasetLocationProvider):
         )
 
         copy_sql = f"""
-            COPY {schema}.{tbl_name} ({", ".join(dataframe.columns)})
+            COPY {schema}.{tbl_name} ("{'", "'.join(dataframe.columns)}")
             FROM STDIN WITH (
                 FORMAT TEXT,
                 DELIMITER E'\\t',
