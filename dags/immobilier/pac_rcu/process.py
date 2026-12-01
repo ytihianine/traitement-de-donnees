@@ -24,16 +24,6 @@ def process_suivi_pac_rcu(df: pd.DataFrame) -> pd.DataFrame:
         "Adresse courriel gestionnaire bâtiment",
         "Avis DIE",
         "Etude à lancer",
-        "Prise en compte AGILE",
-        "Prise de contact AGILE",
-        "Visite AGILE",
-        "Envoi rapport avant restitution",
-        "Envoi rapport final",
-        "Conclusion rapport",
-        "Coûts travaux estimés",
-        "Plannification des travaux",
-        "Démarrage travaux",
-        "Reception travaux",
     ]
     df = normalize_whitespace_columns(df=df, columns=txt_columns)
     return df
