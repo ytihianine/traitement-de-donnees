@@ -14,8 +14,8 @@ endif
 UV := $(VENV_BIN)/uv
 VENV_PYTHON := $(VENV_BIN)/python
 
-.PHONY: help install-sys-packages create-py-env install-airflow install-packages \
-        install-pre-commit init-git setup-dev-env init-env-files clean
+.PHONY: help install-sys-packages create-py-env install-packages \
+        install-pre-commit init-git setup-dev-env clean
 
 help: ## Afficher l'aide
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-25s\033[0m %s\n", $$1, $$2}'

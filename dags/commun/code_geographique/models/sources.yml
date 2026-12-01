@@ -1,0 +1,11 @@
+sources:
+  - name: commun
+    schema: commun
+    tables:
+      - name: region
+      - name: departement
+      - name: commune
+      - name: code_iso_region
+      - name: code_iso_departement
+      - name: departement_geojson
+      - name: region_geojson

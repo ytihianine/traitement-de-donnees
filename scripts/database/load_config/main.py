@@ -7,17 +7,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import psycopg2
+import psycopg
 import yaml
 from dags.applications.configuration_projets import process
 from modules.generic_processing.structures import normalize_grist_dataframe
 from modules.infra.airflow.common_tasks.grist import generic_grist_processing
 from modules.logs import df_info
-from psycopg2.extensions import AsIs, register_adapter
-from psycopg2.extras import execute_values
-
-# Enregistrer l'adaptateur pour les entiers numpy
-register_adapter(typ=np.int64, callable=AsIs)
+from psycopg import sql
 
 # Ordre des tables (dépendances)
 TBL_ORDERED = [
@@ -225,8 +221,8 @@ def clear_tables(pg_cur, schema: str, tbl_names: list, dry_run: bool) -> None:
         return
 
     for tbl_name in tbl_names:
-        drop_query = f"DELETE FROM {schema}.{tbl_name};"
-        print(drop_query)
+        drop_query = sql.SQL("DELETE FROM {};").format(sql.Identifier(schema, tbl_name))
+        print(drop_query.as_string(context=pg_cur))
         pg_cur.execute(query=drop_query)
 
 
@@ -272,13 +268,17 @@ def create_partition(pg_cur, schema: str, tbl_name: str, dry_run: bool, import_t
 
     print(f"Creating partition {partition_name} for {tbl_name}.")
     # Créer la partition
-    create_partition_query = f"""
-        CREATE TABLE IF NOT EXISTS {schema}.{partition_name}
-        PARTITION OF {schema}.{tbl_name}
-        FOR VALUES FROM
-            ('{from_date.strftime(format="%Y-%m-%d")}') TO ('{to_date.strftime(format="%Y-%m-%d")}');
-    """
-    print(create_partition_query)
+    create_partition_query = sql.SQL("""
+        CREATE TABLE IF NOT EXISTS {partition}
+        PARTITION OF {table}
+        FOR VALUES FROM ({from_date}) TO ({to_date});
+    """).format(
+        partition=sql.Identifier(schema, partition_name),
+        table=sql.Identifier(schema, tbl_name),
+        from_date=sql.Literal(from_date.strftime(format="%Y-%m-%d")),
+        to_date=sql.Literal(to_date.strftime(format="%Y-%m-%d")),
+    )
+    print(create_partition_query.as_string(context=pg_cur))
 
     if dry_run:
         print("DRY_RUN is set to True. Skipping ...")
@@ -294,20 +294,20 @@ def insert_into_postgres(df: pd.DataFrame, tbl_desc: dict, schema: str, pg_cur, 
         print()
         return
 
-    fetch_query = f"SELECT * FROM {schema}.{tbl_desc['tbl_name']} LIMIT 0;"
-    pg_cur.execute(query=fetch_query)
+    table = sql.Identifier(schema, tbl_desc["tbl_name"])
+    pg_cur.execute(query=sql.SQL("SELECT * FROM {} LIMIT 0;").format(table))
     if pg_cur.description:
         sorted_cols = sorted([col.name for col in pg_cur.description if col.name in df.columns])
         print(sorted_cols)
 
         insert_records = df[sorted_cols].to_records(index=False).tolist()
-        insert_query = f"""
-            INSERT INTO {schema}.{tbl_desc['tbl_name']}
-            ({", ".join(sorted_cols)})
-            VALUES %s
-        """
-        print(insert_query)
-        execute_values(cur=pg_cur, sql=insert_query, argslist=insert_records)
+        insert_query = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({values})").format(
+            table=table,
+            columns=sql.SQL(", ").join(sql.Identifier(col) for col in sorted_cols),
+            values=sql.SQL(", ").join(sql.Placeholder() * len(sorted_cols)),
+        )
+        print(insert_query.as_string(context=pg_cur))
+        pg_cur.executemany(query=insert_query, params_seq=insert_records)
         print(f"Fin du traitement de la table <{tbl_desc['tbl_name']}>\n")
     else:
         print("Aucun résultat récupéré...")
@@ -330,7 +330,7 @@ if __name__ == "__main__":
 
     # Init db connections
     sqlite_conn = sqlite3.connect(config["grist"]["doc_path"])
-    pg_conn = psycopg2.connect(
+    pg_conn = psycopg.connect(
         host=config["db"]["host"],
         port=config["db"]["port"],
         dbname=config["db"]["name"],

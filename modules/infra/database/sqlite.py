@@ -3,6 +3,8 @@
 import logging
 import sqlite3
 import time
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,7 @@ class SQLiteAdapter(DBInterface):
 
     db_path: Path
     _conn: sqlite3.Connection | None = None
+    _transaction_depth: int = 0
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -38,12 +41,17 @@ class SQLiteAdapter(DBInterface):
     def get_conn(self) -> Any:
         return self.conn
 
+    def _commit(self) -> None:
+        """Commit, unless a transaction() block is open: the block commits when it ends."""
+        if self._transaction_depth == 0:
+            self.conn.commit()
+
     def execute(self, query: str, parameters: tuple[Any, ...] | dict[str, Any] | None = None) -> None:
         """Execute a query without returning results."""
         start_time = time.time()
         cur = self.conn.cursor()
         cur.execute(query, parameters or ())
-        self.conn.commit()
+        self._commit()
         logging.debug(f"Query executed in {time.time() - start_time:.2f}s")
 
     def fetch_one(
@@ -110,7 +118,7 @@ class SQLiteAdapter(DBInterface):
         start_time = time.time()
         cur = self.conn.cursor()
         cur.executemany(query, values)
-        self.conn.commit()
+        self._commit()
         logging.debug(f"Bulk insert executed in {time.time() - start_time:.2f}s")
 
     def update(self, table: str, data: dict[str, Any], where: dict[str, Any]) -> None:
@@ -137,30 +145,41 @@ class SQLiteAdapter(DBInterface):
         """
         self.execute(query, tuple(where.values()))
 
-    def begin(self) -> None:
-        """Begin a transaction."""
-        self.execute("BEGIN")
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Run every call made inside the ``with`` block in a single transaction.
 
-    def commit(self) -> None:
-        """Commit the current transaction."""
-        self.conn.commit()
-
-    def rollback(self) -> None:
-        """Rollback the current transaction."""
-        self.conn.rollback()
-
-    def copy_expert(self, sql: str, filepath: str) -> None:
+        The transaction is committed when the block exits normally and rolled back when it raises.
+        A nested ``transaction()`` opens a savepoint.
         """
-        Emulate PostgreSQL COPY with SQLite by reading from a file and executing inserts.
-        Only supports very basic use cases.
+        savepoint = f"transaction_{self._transaction_depth}"
+        self.conn.execute(f"SAVEPOINT {savepoint}")
+        self._transaction_depth += 1
+        try:
+            yield
+        except BaseException:
+            self.conn.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+            raise
+        finally:
+            self._transaction_depth -= 1
+            # Releasing the outermost savepoint commits the transaction.
+            self.conn.execute(f"RELEASE SAVEPOINT {savepoint}")
 
-        Args:
-            sql: Not used (kept for API compatibility).
-            filepath: Path to the file to bulk load.
-        """
+    def copy_rows(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
+        """Bulk load rows with a batched INSERT (SQLite has no COPY)."""
+        quoted_table = ".".join(_quote_identifier(part) for part in table.split("."))
+        quoted_columns = ", ".join(_quote_identifier(column) for column in columns)
+        placeholders = ", ".join(["?"] * len(columns))
+        query = f"INSERT INTO {quoted_table} ({quoted_columns}) VALUES ({placeholders})"
+
         start_time = time.time()
-        with open(filepath, encoding="utf-8") as f:
-            for line in f:
-                self.conn.execute(line.strip())
-        self.conn.commit()
-        logging.debug(f"File load executed in {time.time() - start_time:.2f}s")
+        cur = self.conn.cursor()
+        cur.executemany(query, rows)
+        self._commit()
+        logging.debug(f"Bulk load executed in {time.time() - start_time:.2f}s")
+        return cur.rowcount
+
+
+def _quote_identifier(name: str) -> str:
+    """Quote a SQLite identifier."""
+    return '"' + name.replace('"', '""') + '"'

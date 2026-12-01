@@ -13,6 +13,7 @@ from modules.infra.database.factory import DatabaseType, DbConfig, create_db_han
 from modules.infra.grist.client import GristClient
 from modules.infra.http_client.adapters import RequestsClient
 from modules.infra.http_client.config import ClientConfig
+from psycopg import sql
 
 
 def get_agent_db(context: Mapping[str, Any]) -> pd.DataFrame:
@@ -25,7 +26,8 @@ def get_agent_db(context: Mapping[str, Any]) -> pd.DataFrame:
     )
 
     # Retrieve data
-    df = db_handler.fetch_df(query=f"""
+    df = db_handler.fetch_df(
+        query=sql.SQL("""
             select
                 cra.matricule_agent,
                 cra.nom_usuel,
@@ -35,11 +37,15 @@ def get_agent_db(context: Mapping[str, Any]) -> pd.DataFrame:
                 cracr.qualite_statutaire,
                 cracr.dge_perimetre
             from
-                {schema}.agent cra
-            inner join {schema}.agent_carriere cracr
+                {agent} cra
+            inner join {agent_carriere} cracr
             on cra.matricule_agent = cracr.matricule_agent
             ;
-        """)
+        """).format(
+            agent=sql.Identifier(schema, "agent"),
+            agent_carriere=sql.Identifier(schema, "agent_carriere"),
+        )
+    )
 
     return df
 

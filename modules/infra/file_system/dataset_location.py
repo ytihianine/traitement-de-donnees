@@ -1,9 +1,11 @@
 import io
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from psycopg import sql
 
 from modules.domain.dataset.ports import DatasetLocationProvider
 from modules.infra.database.factory import DatabaseType, DbConfig, create_db_handler
@@ -159,7 +161,7 @@ class DbDatasetLocationProvider(DatasetLocationProvider):
         schema = parse_db_schema(location=location)
         table = parse_db_table(location=location)
         df = db_handler.fetch_df(
-            query=f"SELECT * FROM {schema}.{table}",
+            query=sql.SQL("SELECT * FROM {}").format(sql.Identifier(schema, table)),
         )
         return df
 
@@ -168,7 +170,7 @@ class DbDatasetLocationProvider(DatasetLocationProvider):
         content: bytes,
         location: str,
     ) -> None:
-        """Write parquet bytes to a local TSV file, then bulk insert with COPY."""
+        """Bulk insert parquet bytes with COPY, streamed from memory."""
         schema = parse_db_schema(location=location)
         tbl_name = parse_db_table(location=location)
 
@@ -187,45 +189,20 @@ class DbDatasetLocationProvider(DatasetLocationProvider):
             if series.dropna().mod(1).eq(0).all():  # pyright: ignore[reportGeneralTypeIssues]
                 dataframe[column] = series.astype("Int64")
 
-        local_dir = Path("/tmp")
-        local_path = local_dir / f"{schema}_{tbl_name}.tsv"
-        local_handler = create_file_handler(
-            handler_type=FileHandlerType.LOCAL,
-            config=FSConfig(
-                base_path=str(local_dir),
-            ),
-        )
-
-        tsv_content = dataframe.to_csv(
-            sep="\t",
-            index=False,
-            na_rep="NULL",
-        ).encode(encoding="utf-8")
-
-        local_handler.write(
-            file_path=local_path,
-            content=tsv_content,
-        )
-
         db_handler = create_db_handler(
             db_type=DatabaseType.POSTGRES,
             db_config=DbConfig(connection_id=self.conn_id),
         )
-
-        copy_sql = f"""
-            COPY {schema}.{tbl_name} ({", ".join(dataframe.columns)})
-            FROM STDIN WITH (
-                FORMAT TEXT,
-                DELIMITER E'\\t',
-                HEADER TRUE,
-                NULL 'NULL'
-            )
-        """
-
-        db_handler.copy_expert(
-            sql=copy_sql,
-            filepath=str(local_path),
+        db_handler.copy_rows(
+            table=f"{schema}.{tbl_name}",
+            columns=[str(column) for column in dataframe.columns],
+            rows=_dataframe_rows(dataframe=dataframe),
         )
+
+
+def _dataframe_rows(dataframe: pd.DataFrame) -> Iterator[tuple[Any, ...]]:
+    """Yield DataFrame rows as tuples of Python values, with missing values (NaN, NaT, NA) as None."""
+    return dataframe.astype(object).where(dataframe.notna(), None).itertuples(index=False, name=None)
 
 
 @dataclass(frozen=True)

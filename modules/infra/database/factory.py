@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal, overload
 
 from modules.constants import DEFAULT_PG_DATA_CONN_ID
 from modules.infra.database.base import DBInterface
@@ -66,6 +67,16 @@ def _create_trino_adapter(db_config: DbConfig) -> TrinoAdapter:
         http_scheme=db_config.http_scheme,
         verify=db_config.verify,
     )
+
+
+@overload
+def create_db_handler(db_type: Literal[DatabaseType.POSTGRES], db_config: DbConfig) -> PgAdapter: ...
+@overload
+def create_db_handler(db_type: Literal[DatabaseType.SQLITE], db_config: DbConfig) -> SQLiteAdapter: ...
+@overload
+def create_db_handler(db_type: Literal[DatabaseType.TRINO], db_config: DbConfig) -> TrinoAdapter: ...
+@overload
+def create_db_handler(db_type: DatabaseType, db_config: DbConfig) -> DBInterface: ...
 
 
 def create_db_handler(db_type: DatabaseType, db_config: DbConfig) -> DBInterface:

@@ -1,6 +1,8 @@
 """Base database handler interface and types."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable, Sequence
+from contextlib import AbstractContextManager
 from typing import Any
 
 import pandas as pd
@@ -83,31 +85,27 @@ class DBInterface(ABC):
         pass
 
     @abstractmethod
-    def begin(self) -> None:
-        """Begin a transaction."""
-        pass
+    def transaction(self) -> AbstractContextManager[None]:
+        """Run every call made inside the ``with`` block in a single transaction.
 
-    @abstractmethod
-    def commit(self) -> None:
-        """Commit the current transaction."""
-        pass
+        The transaction is committed when the block exits normally and rolled back when it raises.
+        A nested ``transaction()`` opens a savepoint.
 
-    @abstractmethod
-    def rollback(self) -> None:
-        """Rollback the current transaction."""
-        pass
-
-    @abstractmethod
-    def copy_expert(
-        self,
-        sql: str,
-        filepath: str,
-    ) -> None:
+        Example:
+            with db.transaction():
+                db.execute("DELETE FROM my_schema.my_table")
+                db.copy_rows(table="my_schema.my_table", columns=["id"], rows=[(1,), (2,)])
         """
-        Execute COPY command for efficient bulk data transfer.
+
+    @abstractmethod
+    def copy_rows(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
+        """Bulk load rows into a table.
 
         Args:
-            sql: COPY command to execute
-            filepath: Path to the file to bulk load
+            table: Target table, ``table`` or ``schema.table``.
+            columns: Target column names, in the order of the values in each row.
+            rows: Rows of Python values. ``None`` is loaded as NULL.
+
+        Returns:
+            Number of rows loaded.
         """
-        pass

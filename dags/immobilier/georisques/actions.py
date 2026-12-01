@@ -12,6 +12,7 @@ from modules.infra.http_client.base import HttpInterface
 from modules.infra.http_client.config import ClientConfig
 from modules.infra.http_client.factory import HttpHandlerType, create_http_client
 from modules.infra.http_client.types import HTTPResponse
+from psycopg import sql
 from tenacity import (
     before_sleep_log,
     retry,
@@ -33,10 +34,10 @@ def get_bien_from_db(context: dict) -> pd.DataFrame:
 
     # Retrieve data
     df = db_handler.fetch_df(
-        query=f"""SELECT sb.code_bat_ter, sbl.latitude, sbl.longitude, sbl.adresse_normalisee,
+        query=sql.SQL("""SELECT sb.code_bat_ter, sbl.latitude, sbl.longitude, sbl.adresse_normalisee,
                 sbl.import_timestamp as import_timestamp_oad
-            FROM {schema}.bien sb
-            JOIN {schema}.bien_localisation sbl
+            FROM {bien} sb
+            JOIN {bien_localisation} sbl
                 ON sb.code_bat_ter = sbl.code_bat_ter
             WHERE
                 sb.snapshot_id = %s
@@ -45,7 +46,10 @@ def get_bien_from_db(context: dict) -> pd.DataFrame:
                     FROM siep.bien_localisation
                     WHERE snapshot_id = %s
             );
-        """,
+        """).format(
+            bien=sql.Identifier(schema, "bien"),
+            bien_localisation=sql.Identifier(schema, "bien_localisation"),
+        ),
         parameters=(snapshot_id, snapshot_id),
     )
 
