@@ -4,11 +4,11 @@ from modules.domain.pipeline.model import ExecutionOptions
 
 execution_options = {
     "grist_doc": ExecutionOptions(),
-    "demande": ExecutionOptions(tbl_order=5),
-    "equipe": ExecutionOptions(tbl_order=3),
+    "demande": ExecutionOptions(),
+    "equipe": ExecutionOptions(),
     # Référentiels
-    "ref_direction": ExecutionOptions(tbl_order=1),
-    "ref_type_demande": ExecutionOptions(tbl_order=1),
+    "ref_direction": ExecutionOptions(),
+    "ref_type_demande": ExecutionOptions(),
 }
 
 # Variables

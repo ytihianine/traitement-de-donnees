@@ -1,0 +1,4 @@
+# Fichiers que le DAG processor d'Airflow ne doit pas parser (syntaxe glob, comme .gitignore).
+
+# Tests : ils importent pytest et modifient l'environnement Airflow (tests/conftest.py).
+tests/

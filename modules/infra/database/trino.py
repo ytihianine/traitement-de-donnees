@@ -2,6 +2,8 @@
 
 import logging
 import time
+from collections.abc import Iterable, Sequence
+from contextlib import AbstractContextManager
 from typing import Any
 
 import pandas as pd
@@ -134,14 +136,8 @@ class TrinoAdapter(DBInterface):
     def delete(self, table: str, where: dict[str, Any]) -> None:
         raise NotImplementedError("TrinoAdapter is read-only and does not support delete().")
 
-    def begin(self) -> None:
-        raise NotImplementedError("TrinoAdapter is read-only and does not support begin().")
+    def transaction(self) -> AbstractContextManager[None]:
+        raise NotImplementedError("TrinoAdapter is read-only and does not support transaction().")
 
-    def commit(self) -> None:
-        raise NotImplementedError("TrinoAdapter is read-only and does not support commit().")
-
-    def rollback(self) -> None:
-        raise NotImplementedError("TrinoAdapter is read-only and does not support rollback().")
-
-    def copy_expert(self, sql: str, filepath: str) -> None:
-        raise NotImplementedError("TrinoAdapter is read-only and does not support copy_expert().")
+    def copy_rows(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
+        raise NotImplementedError("TrinoAdapter is read-only and does not support copy_rows().")

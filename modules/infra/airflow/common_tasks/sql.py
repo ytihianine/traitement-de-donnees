@@ -4,6 +4,7 @@ import logging
 from collections.abc import Mapping
 
 from airflow.sdk import task
+from psycopg import sql
 
 from modules.constants import (
     DEFAULT_PG_DATA_CONN_ID,
@@ -24,8 +25,8 @@ from modules.infra.airflow.dag import (
     AirflowDagRepository,
     should_skip_task,
 )
-from modules.infra.database.base import DBInterface
 from modules.infra.database.factory import DatabaseType, DbConfig, create_db_handler
+from modules.infra.database.postgres import PgAdapter, column_list
 from modules.infra.file_system.dataset_location import parse_db_schema, parse_db_table
 
 
@@ -163,12 +164,16 @@ def ensure_partition(
         try:
             logging.info(msg=f"Creating partition {partition_name} for {tbl_name}.")
             # Créer la partition
-            create_sql = f"""
-                CREATE TABLE IF NOT EXISTS {schema}.{partition_name}
-                PARTITION OF {schema}.{tbl_name}
-                FOR VALUES FROM
-                    ('{from_date.strftime(format="%Y-%m-%d")}') TO ('{to_date.strftime(format="%Y-%m-%d")}');
-            """
+            create_sql = sql.SQL("""
+                CREATE TABLE IF NOT EXISTS {partition}
+                PARTITION OF {table}
+                FOR VALUES FROM ({from_date}) TO ({to_date});
+            """).format(
+                partition=sql.Identifier(schema, partition_name),
+                table=sql.Identifier(schema, tbl_name),
+                from_date=sql.Literal(from_date.strftime(format="%Y-%m-%d")),
+                to_date=sql.Literal(to_date.strftime(format="%Y-%m-%d")),
+            )
             db.execute(query=create_sql)
             logging.info(msg=f"Partition {partition_name} created successfully.")
         except Exception as e:
@@ -206,9 +211,9 @@ def create_tmp_tables(
     )
     datasets_context = dataset_context_repo.get_list(nom_projet=nom_projet)
 
-    drop_queries = []
-    create_queries = []
-    alter_queries = []
+    drop_queries: list[sql.Composed] = []
+    create_queries: list[sql.Composed] = []
+    alter_queries: list[sql.Composed] = []
 
     for index, dataset_context in enumerate(datasets_context):
         logging.info(msg=f"{index + 1}/{len(datasets_context)} Processing dataset {dataset_context.dataset_name}")
@@ -226,12 +231,17 @@ def create_tmp_tables(
         tbl_name = parse_db_table(location=dest_loc.validate_location)
         schema = parse_db_schema(location=dest_loc.validate_location)
 
-        drop_queries.append(f"DROP TABLE IF EXISTS {tmp_schema}.{tbl_name};")
-        create_queries.append(f"""CREATE TABLE
-                IF NOT EXISTS {tmp_schema}.{tbl_name}
-                ( LIKE {schema}.{tbl_name} INCLUDING ALL);
-            """)
-        alter_queries.append(f"ALTER SEQUENCE {tmp_schema}.{tbl_name}_id_seq RESTART WITH 1;")
+        tmp_table = sql.Identifier(tmp_schema, tbl_name)
+        drop_queries.append(sql.SQL("DROP TABLE IF EXISTS {};").format(tmp_table))
+        create_queries.append(
+            sql.SQL("CREATE TABLE IF NOT EXISTS {tmp_table} (LIKE {table} INCLUDING ALL);").format(
+                tmp_table=tmp_table,
+                table=sql.Identifier(schema, tbl_name),
+            )
+        )
+        alter_queries.append(
+            sql.SQL("ALTER SEQUENCE {} RESTART WITH 1;").format(sql.Identifier(tmp_schema, f"{tbl_name}_id_seq"))
+        )
 
     for drop_query in drop_queries:
         db.execute(query=drop_query)
@@ -274,45 +284,74 @@ def delete_tmp_tables(
             continue
 
         tbl_name = parse_db_table(location=tmp_loc.validate_location)
-        db.execute(query=f"DROP TABLE IF EXISTS {db_info.tmp_schema}.tmp_{tbl_name};")
+        db.execute(
+            query=sql.SQL("DROP TABLE IF EXISTS {};").format(sql.Identifier(db_info.tmp_schema, f"tmp_{tbl_name}"))
+        )
 
 
-def _create_append_copy_query(prod_table: str, tmp_table: str, col_list: list[str]) -> str:
+def _create_append_copy_query(
+    prod_table: sql.Identifier, tmp_table: sql.Identifier, col_list: list[str]
+) -> sql.Composed:
     """Create SQL query for APPEND load strategy."""
-    cols = '"' + '", "'.join(col_list) + '"'
-    return f"INSERT INTO {prod_table} ({cols}) SELECT {cols} FROM {tmp_table};"
+    return sql.SQL("INSERT INTO {prod_table} ({cols}) SELECT {cols} FROM {tmp_table};").format(
+        prod_table=prod_table,
+        tmp_table=tmp_table,
+        cols=column_list(col_list),
+    )
 
 
-def _create_full_load_copy_query(prod_table: str, tmp_table: str, col_list: list[str]) -> str:
+def _create_full_load_copy_query(
+    prod_table: sql.Identifier, tmp_table: sql.Identifier, col_list: list[str]
+) -> sql.Composed:
     """Create SQL query for FULL_LOAD load strategy."""
-    cols = ", ".join(col_list)
-    return f"DELETE FROM {prod_table}; INSERT INTO {prod_table} ({cols}) SELECT {cols} FROM {tmp_table};"
+    return sql.SQL(
+        "DELETE FROM {prod_table}; INSERT INTO {prod_table} ({cols}) SELECT {cols} FROM {tmp_table};"
+    ).format(
+        prod_table=prod_table,
+        tmp_table=tmp_table,
+        cols=column_list(col_list),
+    )
 
 
 def _create_incremental_copy_query(
-    prod_table: str,
-    tmp_table: str,
+    prod_table: sql.Identifier,
+    tmp_table: sql.Identifier,
     col_list: list[str],
     pk_cols: list[str],
     merge_delete: bool = False,
-) -> str:
+) -> sql.Composed:
     """Create SQL query for INCREMENTAL load strategy."""
-    merge_query = f"""
+    join_condition = sql.SQL(" AND ").join(
+        sql.SQL("tbl_source.{col} = tbl_target.{col}").format(col=sql.Identifier(col)) for col in pk_cols
+    )
+    update_set = sql.SQL(", ").join(
+        sql.SQL("{col} = tbl_source.{col}").format(col=sql.Identifier(col)) for col in col_list if col not in pk_cols
+    )
+    source_values = sql.SQL(", ").join(sql.SQL("tbl_source.{}").format(sql.Identifier(col)) for col in col_list)
+
+    merge_query = sql.SQL("""
         MERGE INTO {prod_table} tbl_target
-        USING {tmp_table} tbl_source ON ({' AND '.join([f'tbl_source.{col} = tbl_target.{col}' for col in pk_cols])})
+        USING {tmp_table} tbl_source ON ({join_condition})
         WHEN MATCHED THEN
-            UPDATE SET {", ".join([f"{col}=tbl_source.{col}" for col in col_list if col not in pk_cols])}
+            UPDATE SET {update_set}
         WHEN NOT MATCHED THEN
-            INSERT ({', '.join(col_list)})
-                VALUES ({', '.join([f'tbl_source.{col}' for col in col_list])})
-    """
+            INSERT ({cols})
+                VALUES ({source_values})
+    """).format(
+        prod_table=prod_table,
+        tmp_table=tmp_table,
+        join_condition=join_condition,
+        update_set=update_set,
+        cols=column_list(col_list),
+        source_values=source_values,
+    )
 
     if merge_delete:
-        merge_query += """
+        merge_query += sql.SQL("""
             WHEN NOT MATCHED BY SOURCE THEN
                 DELETE
             ;
-        """
+        """)
 
     return merge_query
 
@@ -320,11 +359,11 @@ def _create_incremental_copy_query(
 def _generate_copy_query(
     tbl_name: str,
     load_strategy: LoadStrategy,
-    db_handler: DBInterface,
+    db_handler: PgAdapter,
     prod_schema: str = DEFAULT_TMP_SCHEMA,
     tmp_schema: str = DEFAULT_TMP_SCHEMA,
     merge_delete: bool = False,
-) -> str:
+) -> sql.Composed:
     """
     Generate SQL query to copy data from temporary table to production table based on the specified strategy.
 
@@ -336,15 +375,15 @@ def _generate_copy_query(
         merge_delete: Whether to perform merge delete operation.
         load_strategy: Load strategy to use for copying data.
     """
-    prod_table = f"{prod_schema}.{tbl_name}"
-    tmp_table = f"{tmp_schema}.{tbl_name}"
+    prod_table = sql.Identifier(prod_schema, tbl_name)
+    tmp_table = sql.Identifier(tmp_schema, tbl_name)
 
     col_list = db_handler.fetch_table_columns(
         schema=prod_schema,
         table=tbl_name,
     )
 
-    def _build_incremental_query() -> str:
+    def _build_incremental_query() -> sql.Composed:
         pk_cols = db_handler.fetch_table_pk(schema=prod_schema, table=tbl_name)
         logging.info(msg=f"Table <{tbl_name}> primary key: {pk_cols}")
         return _create_incremental_copy_query(
@@ -385,6 +424,9 @@ def copy_tmp_table_to_real_table(
     """
     Permet de copier les tables temporaires dans les tables réelles.
 
+    Toutes les tables sont copiées dans une seule transaction : si une copie échoue,
+    aucune table de production n'est modifiée.
+
     strategy:
         FULL_LOAD      -> delete all prod rows, insert everything from tmp
         INCREMENTAL    -> UPSERT + delete missing rows based on primary key
@@ -406,10 +448,9 @@ def copy_tmp_table_to_real_table(
     )
     datasets_context = dataset_context_repo.get_list(nom_projet=nom_projet)
 
-    # Sort by tbl_order to handle foreign key dependencies
     logging.info(msg=f"Nombre de tables à copier: {len(datasets_context)}")
 
-    queries = []
+    queries: list[sql.Composed] = []
     for dataset_context in datasets_context:
         tmp_loc = dataset_context.tmp_loc
         if tmp_loc.type_location != TypeLocation.DB:
@@ -444,46 +485,13 @@ def copy_tmp_table_to_real_table(
         logging.info(msg="No query to execute")
         return
 
-    for q in queries:
-        try:
-            db_handler.execute(query=q)
-        except Exception as e:
-            logging.error(msg=f"Failed to execute query: {q}")
-            raise e
-
-
-def bulk_load_local_tsv_file_to_db(
-    local_filepath: str,
-    tbl_name: str,
-    column_names: list[str],
-    db_handler: DBInterface,
-    schema: str = DEFAULT_TMP_SCHEMA,
-) -> None:
-    """Bulk load TSV file into database using COPY.
-
-    Args:
-        local_filepath: Path to local TSV file
-        tbl_name: Target table name
-        column_names: List of column names in order
-        schema: Target schema
-    """
-    logging.info(msg=f"Bulk importing {local_filepath} to {schema}.tmp_{tbl_name}")
-
-    copy_sql = f"""
-        COPY {schema}.tmp_{tbl_name} ({", ".join(column_names)})
-        FROM STDIN WITH (
-            FORMAT TEXT,
-            DELIMITER E'\t',
-            HEADER TRUE,
-            NULL 'NULL'
-        )
-    """
-
-    db_handler.copy_expert(
-        sql=copy_sql,
-        filepath=local_filepath,
-    )
-    logging.info(msg=f"Successfully loaded {local_filepath} into {schema}.tmp_{tbl_name}")
+    with db_handler.transaction():
+        for q in queries:
+            try:
+                db_handler.execute(query=q)
+            except Exception:
+                logging.error(msg=f"Failed to execute query: {q.as_string()}")
+                raise
 
 
 @task
@@ -513,6 +521,5 @@ def refresh_views(
     if len(views) == 0:
         logging.info(msg=f"No materialized views found for schema {prod_schema}. Skipping ...")
     else:
-        sql_queries = [f"REFRESH MATERIALIZED VIEW {prod_schema}.{view_name};" for view_name in views]
-        for query in sql_queries:
-            db.execute(query=query)
+        for view_name in views:
+            db.execute(query=sql.SQL("REFRESH MATERIALIZED VIEW {};").format(sql.Identifier(prod_schema, view_name)))

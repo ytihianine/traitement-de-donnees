@@ -69,7 +69,6 @@ def determine_partition_period(time_period: PartitionTimePeriod, execution_date:
 class ExecutionOptions:
     read_options: dict[str, Any] = field(default_factory=dict)
     # Database
-    tbl_order: int = 0
     keep_file_id_col: bool = True
     is_partitioned: bool = True
     partition_period: PartitionTimePeriod = PartitionTimePeriod.DAY

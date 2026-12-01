@@ -113,17 +113,25 @@ Interface de base définissant les méthodes communes :
 - `insert()`, `bulk_insert()` : Insertion de données
 - `update()` : Mise à jour de lignes
 - `delete()` : Suppression de lignes
-- `begin()`, `commit()`, `rollback()` : Gestion des transactions
-- `copy_expert()` : Opération COPY en masse (type PostgreSQL)
+- `transaction()` : Gestionnaire de contexte qui exécute tous les appels du bloc dans une seule transaction (commit en fin de bloc, rollback si le bloc lève une exception, savepoint si imbriqué)
+- `copy_rows()` : Chargement en masse de lignes (`COPY` sur PostgreSQL)
 
 #### `PgAdapter`
-Implémentation pour PostgreSQL. Supporte deux modes d'initialisation : via un Airflow connection ID ou des paramètres psycopg2 directs.
+Implémentation pour PostgreSQL, entièrement en psycopg 3. Deux façons de résoudre la connexion, puis un seul chemin de code :
+- mode Airflow : `connection_id` d'une connexion Airflow, ouverte par `PostgresHook` (qui applique les extras de la connexion : sslmode, options, IAM…) ;
+- mode local : paramètres `host`, `port`, `dbname`, `user`, `password`.
+
+Hors d'un bloc `transaction()`, chaque appel ouvre sa propre connexion et valide (commit) s'il réussit.
+
+Les requêtes acceptent du texte ou du SQL composé avec `psycopg.sql`. Les identifiants dynamiques (schémas, tables, colonnes) se construisent avec `sql.Identifier`, jamais par formatage de chaîne. `insert()`, `bulk_insert()`, `update()`, `delete()` et `copy_rows()` acceptent `table` ou `schema.table` et mettent les identifiants entre guillemets.
+
+`copy_rows()` envoie les lignes en flux via `cursor.copy()`, sans fichier intermédiaire. Les valeurs sont adaptées par psycopg : `None` devient NULL et le texte est échappé (tabulations, retours à la ligne et antislashs sont conservés).
 
 #### `SQLiteAdapter`
-Implémentation pour SQLite via sqlite3.
+Implémentation pour SQLite via sqlite3. `copy_rows()` y est un `INSERT` par lots.
 
 #### `TrinoAdapter`
-Implémentation en lecture seule pour Trino. Les opérations d'écriture (`insert`, `bulk_insert`, `update`, `delete`) lèvent `NotImplementedError`.
+Implémentation en lecture seule pour Trino. Les opérations d'écriture (`execute`, `insert`, `bulk_insert`, `update`, `delete`, `transaction`, `copy_rows`) lèvent `NotImplementedError`.
 
 ### Repositories
 
@@ -162,6 +170,25 @@ db = create_db_handler(
 # Utilisation
 results = db.fetch_all("SELECT * FROM my_table WHERE id = %s", (123,))
 df = db.fetch_df("SELECT * FROM my_table")
+```
+
+### SQL dynamique et transactions (PostgreSQL)
+
+```python
+from psycopg import sql
+
+db = create_db_handler(db_type=DatabaseType.POSTGRES, db_config=DbConfig())
+
+# Identifiants dynamiques : sql.Identifier ; valeurs : paramètres %s
+query = sql.SQL("SELECT * FROM {table} WHERE snapshot_id = %s").format(
+    table=sql.Identifier(schema, "bien"),
+)
+df = db.fetch_df(query=query, parameters=(snapshot_id,))
+
+# Tout le bloc est validé ou annulé d'un coup
+with db.transaction():
+    db.execute(query=sql.SQL("DELETE FROM {}").format(sql.Identifier(schema, "bien")))
+    db.copy_rows(table=f"{schema}.bien", columns=["code_bat_ter", "adresse"], rows=rows)
 ```
 
 ## 3. Module File System (`infra/file_system/`)

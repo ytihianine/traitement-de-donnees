@@ -7,28 +7,72 @@ dag_id_oad = "outil_aide_diagnostic"
 config_projet_subpath = Path("dags/sg/siep/mmsi/oad")
 
 execution_options = {
-    "accessibilite": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "accessibilite_detail": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "bacs": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "bails": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "biens": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=1),
-    "biens_gest": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "biens_occupants": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=3),
-    "couts": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "deet_energie_ges": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "effectif": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "etat_de_sante": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "exploitation": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "gestionnaires": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=1),
-    "localisation": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "note": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
+    "accessibilite": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "accessibilite_detail": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "bacs": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "bails": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "biens": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "biens_gest": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "biens_occupants": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "couts": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "deet_energie_ges": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "effectif": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "etat_de_sante": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "exploitation": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "gestionnaires": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "localisation": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "note": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
     "oad_carac": ExecutionOptions(),
     "oad_indic": ExecutionOptions(),
-    "proprietaire": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "reglementation": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "sites": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=1),
-    "strategie": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "surface": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "typologie": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
-    "valeur": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=2),
+    "proprietaire": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "reglementation": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "sites": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "strategie": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "surface": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "typologie": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
+    "valeur": ExecutionOptions(
+        load_strategy=LoadStrategy.APPEND,
+    ),
 }

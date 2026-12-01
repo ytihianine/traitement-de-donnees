@@ -1,15 +1,12 @@
-from datetime import timedelta
-
-from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.sdk import dag
 from airflow.sdk.bases.operator import chain
 from dags.immobilier.oad_referentiel.config import dag_id_oad_ref, execution_options, nom_projet_oad_ref
 from dags.immobilier.oad_referentiel.tasks import ref_typologie
-from modules.containers import DEFAULT_DATASET_CONTEXT_REPO
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
 from modules.infra.airflow.common_tasks.s3 import (
     copy_s3_files,
     del_s3_files,
+    looking_for_files,
 )
 from modules.infra.airflow.common_tasks.sql import (
     copy_tmp_table_to_real_table,
@@ -46,25 +43,11 @@ from modules.infra.mails.default_smtp import MailStatus, create_send_mail_callba
 )
 def oad_referentiel() -> None:
     """Task definition"""
-    looking_for_files = S3KeySensor(
-        task_id="looking_for_files",
-        aws_conn_id="minio_bucket_dsci",
-        bucket_name="dsci",
-        bucket_key=DEFAULT_DATASET_CONTEXT_REPO.get_list_source_fichier(nom_projet=nom_projet_oad_ref),
-        mode="reschedule",
-        poke_interval=timedelta(seconds=30),  # timedelta(minutes=1),
-        timeout=timedelta(minutes=1),
-        soft_fail=True,
-        on_skipped_callback=create_send_mail_callback(mail_status=MailStatus.SKIP),
-        on_success_callback=create_send_mail_callback(
-            mail_status=MailStatus.START,
-        ),
-    )
 
     """ Task order """
     chain(
         validate_dag_parameters(),
-        looking_for_files,
+        looking_for_files(nom_projet=nom_projet_oad_ref),
         create_projet_snapshot(nom_projet_parent="Outil aide diagnostic"),
         create_tmp_tables(execution_options=execution_options),
         ref_typologie(),
