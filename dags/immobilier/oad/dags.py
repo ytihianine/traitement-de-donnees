@@ -1,6 +1,3 @@
-from datetime import timedelta
-
-from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.sdk import dag, task_group
@@ -18,12 +15,12 @@ from dags.immobilier.oad.indicateurs.tasks import (
     oad_indic_to_parquet,
     tasks_oad_indicateurs,
 )
-from modules.containers import DEFAULT_DATASET_CONTEXT_REPO
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
 from modules.infra.airflow.common_tasks.dbt.tasks import dbt_build_models
 from modules.infra.airflow.common_tasks.s3 import (
     copy_s3_files,
     del_s3_files,
+    looking_for_files,
 )
 from modules.infra.airflow.common_tasks.sql import (
     copy_tmp_table_to_real_table,
@@ -60,21 +57,6 @@ from modules.infra.mails.default_smtp import MailStatus, create_send_mail_callba
     ),
 )
 def oad() -> None:
-    looking_for_files = S3KeySensor(
-        task_id="looking_for_files",
-        aws_conn_id="minio_bucket_dsci",
-        bucket_name="dsci",
-        bucket_key=DEFAULT_DATASET_CONTEXT_REPO.get_list_source_fichier(nom_projet=nom_projet_oad),
-        mode="reschedule",
-        poke_interval=timedelta(seconds=30),
-        timeout=timedelta(minutes=13),
-        soft_fail=True,
-        on_skipped_callback=create_send_mail_callback(mail_status=MailStatus.SKIP),
-        on_success_callback=create_send_mail_callback(
-            mail_status=MailStatus.START,
-        ),
-    )
-
     @task_group
     def trigger_linked_dags() -> None:
         trigger_fcu_dag = TriggerDagRunOperator(
@@ -109,7 +91,7 @@ def oad() -> None:
     # Ordre des tâches
     chain(
         validate_dag_parameters(),
-        looking_for_files,
+        looking_for_files(nom_projet=nom_projet_oad),
         create_projet_snapshot(),
         create_tmp_tables(execution_options=execution_options),
         convert_file_to_parquet(),
