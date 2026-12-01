@@ -130,6 +130,12 @@ known-first-party = [
 
 testpaths = [
     "tests",
+    "dags",
+    "modules",
+]
+
+pythonpath = [
+    ".",
 ]
 
 python_files = [
