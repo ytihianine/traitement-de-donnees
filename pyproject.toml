@@ -25,7 +25,7 @@ default = [
     "xlrd==2.0.2",
     "tenacity==9.2.1",
     "trino==0.340.0",
-    "psycopg2-binary==2.9.13",
+    "psycopg[binary]==3.3.6",
     "dbt-postgres==1.11.0",
     "duckdb==2.0.1",
 ]

@@ -1,9 +1,10 @@
 import os
 
 import pandas as pd
-import psycopg2
+import psycopg
 from modules.constants import custom_logger
 from modules.generic_processing.structures import are_lists_egal
+from psycopg import sql
 from scripts.settings import get_settings
 
 settings = get_settings()
@@ -19,7 +20,7 @@ TABLE_NAME = settings.load_dataset.table_name
 IMPORT_TIMESTAMP = settings.load_dataset.import_timestamp
 SNAPSHOT_ID = settings.load_dataset.snapshot_id
 
-pg_conn = psycopg2.connect(
+pg_conn = psycopg.connect(
     host=settings.db.host,
     port=settings.db.port,
     dbname=settings.db.name,
@@ -29,14 +30,17 @@ pg_conn = psycopg2.connect(
 pg_cur = pg_conn.cursor()
 
 # get table columns sorted and remove ID columns
-pg_cur.execute(query=f"""
-    SELECT column_name
-    FROM information_schema.columns
-    WHERE table_schema = '{SCHEMA}'
-    AND table_name = '{TABLE_NAME}'
-    AND column_name != '{DB_ID_COLNAME}'
-    ORDER BY column_name
-""")
+pg_cur.execute(
+    query="""
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = %s
+        AND table_name = %s
+        AND column_name != %s
+        ORDER BY column_name
+    """,
+    params=(SCHEMA, TABLE_NAME, DB_ID_COLNAME),
+)
 db_columns = [row[0] for row in pg_cur.fetchall()]
 custom_logger.info(msg=f"Database columns sorted: {db_columns}")
 
@@ -61,19 +65,21 @@ df.to_csv(path_or_buf=TSV_FILE_PATH, sep="\t", index=False)
 if not are_lists_egal(list_A=list(df.columns), list_B=db_columns):
     raise ValueError("Erreur")
 
-with open(file=TSV_FILE_PATH) as f:
-    pg_cur.copy_expert(
-        sql=f"""
-            COPY {SCHEMA}.{TABLE_NAME} ({', '.join(db_columns)})
-            FROM STDIN WITH (
-                FORMAT CSV,
-                DELIMITER E'\t',
-                HEADER TRUE,
-                NULL 'NULL'
-            );
-        """,
-        file=f,
-    )
+copy_query = sql.SQL("""
+    COPY {table} ({columns})
+    FROM STDIN WITH (
+        FORMAT CSV,
+        DELIMITER E'\t',
+        HEADER TRUE,
+        NULL 'NULL'
+    );
+""").format(
+    table=sql.Identifier(SCHEMA, TABLE_NAME),
+    columns=sql.SQL(", ").join(sql.Identifier(column) for column in db_columns),
+)
+with open(file=TSV_FILE_PATH, mode="rb") as f, pg_cur.copy(copy_query) as copy:
+    while data := f.read(1024 * 1024):
+        copy.write(data)
 
 pg_conn.commit()
 pg_conn.close()

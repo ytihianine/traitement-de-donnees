@@ -4,10 +4,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import psycopg2
+import psycopg
 import yaml
 from modules.constants import custom_logger
-from psycopg2 import extensions, sql
+from psycopg import sql
 from scripts.settings import get_settings
 
 
@@ -38,22 +38,25 @@ class Config:
     run_delete: bool
 
 
-def list_table_names(schema: str, curseur: extensions.cursor) -> list[tuple[str, ...]]:
-    curseur.execute(query=f"""
-        SELECT c.relname AS table_name, c.relnamespace::regnamespace::text AS schema_name
-        FROM pg_class c
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = '{schema}'
-        AND c.relkind IN ('r', 'p')  -- 'r' = table normale, 'p' = table partitionnée
-        AND NOT c.relispartition;     -- Exclut les partitions enfants
-    """)
+def list_table_names(schema: str, curseur: psycopg.Cursor[Any]) -> list[tuple[str, ...]]:
+    curseur.execute(
+        query="""
+            SELECT c.relname AS table_name, n.nspname AS schema_name
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = %s
+            AND c.relkind IN ('r', 'p')  -- 'r' = table normale, 'p' = table partitionnée
+            AND NOT c.relispartition;     -- Exclut les partitions enfants
+        """,
+        params=(schema,),
+    )
     return curseur.fetchall()
 
 
 def create_partitions(
     tbl_names: list[tuple[Any, ...]],
     partition_start_date: datetime,
-    cursor: extensions.cursor,
+    cursor: psycopg.Cursor[Any],
     dry_run: bool = True,
 ) -> None:
     custom_logger.info(msg=f"{len(tbl_names)} table(s) trouvée(s)")
@@ -72,14 +75,19 @@ def create_partitions(
         )
 
         custom_logger.info(msg=f"Creating partition {partition_name} for {tbl_name}.")
-        create_query = f"""
-            CREATE TABLE IF NOT EXISTS {schema}.{partition_name}
-            PARTITION OF {schema}.{tbl_name}
-            FOR VALUES FROM ('{range_start}') TO ('{range_end}');
-        """
+        create_query = sql.SQL("""
+            CREATE TABLE IF NOT EXISTS {partition}
+            PARTITION OF {table}
+            FOR VALUES FROM ({range_start}) TO ({range_end});
+        """).format(
+            partition=sql.Identifier(schema, partition_name),
+            table=sql.Identifier(schema, tbl_name),
+            range_start=sql.Literal(str(range_start)),
+            range_end=sql.Literal(str(range_end)),
+        )
 
         if dry_run:
-            custom_logger.info(msg=f"[DRY RUN] {create_query}")
+            custom_logger.info(msg=f"[DRY RUN] {create_query.as_string(context=cursor)}")
         else:
             cursor.execute(query=create_query)
             custom_logger.info(msg=f"✓ Partition {partition_name} created successfully.")
@@ -95,20 +103,25 @@ def update_import_timestamp_in_versioning(
     id_projet: int,
     current_import_timestamp: datetime,
     new_import_timestamp: datetime,
-    cursor: extensions.cursor,
+    cursor: psycopg.Cursor[Any],
     dry_run: bool = True,
 ) -> None:
     custom_logger.info(msg=f"Updating import timestamp for project {id_projet}.")
 
-    update_query = f"""
+    update_query = sql.SQL("""
         UPDATE versioning.snapshot
-        SET import_timestamp = '{new_import_timestamp}', import_date = '{new_import_timestamp.date()}'
+        SET import_timestamp = {new_import_timestamp}, import_date = {new_import_date}
         WHERE id_projet = {id_projet}
-        AND import_timestamp = '{current_import_timestamp}';
-    """
+        AND import_timestamp = {current_import_timestamp};
+    """).format(
+        new_import_timestamp=sql.Literal(new_import_timestamp),
+        new_import_date=sql.Literal(new_import_timestamp.date()),
+        id_projet=sql.Literal(id_projet),
+        current_import_timestamp=sql.Literal(current_import_timestamp),
+    )
 
     if dry_run:
-        custom_logger.info(msg=f"[DRY RUN] {update_query}")
+        custom_logger.info(msg=f"[DRY RUN] {update_query.as_string(context=cursor)}")
     else:
         cursor.execute(query=update_query)
         custom_logger.info(msg=f"✓ Project {id_projet} updated successfully.")
@@ -116,7 +129,7 @@ def update_import_timestamp_in_versioning(
 
 def update_import_timestamp(
     tbl_names: list[tuple[Any, ...]],
-    cursor: extensions.cursor,
+    cursor: psycopg.Cursor[Any],
     id_projet: int,
     dry_run: bool = True,
 ) -> None:
@@ -125,18 +138,21 @@ def update_import_timestamp(
     updated_count = 0
     for tbl_name, schema in tbl_names:
         custom_logger.info(msg=f"Updating table {tbl_name}.")
-        create_query = f"""
-            UPDATE {schema}.{tbl_name} current
+        create_query = sql.SQL("""
+            UPDATE {table} current
             SET import_timestamp = tmp_snap.import_timestamp
             FROM (
                 SELECT import_timestamp, snapshot_id
                 FROM versioning."snapshot" s
                 WHERE id_projet={id_projet}) tmp_snap
             WHERE current.snapshot_id = tmp_snap.snapshot_id;
-        """
+        """).format(
+            table=sql.Identifier(schema, tbl_name),
+            id_projet=sql.Literal(id_projet),
+        )
 
         if dry_run:
-            custom_logger.info(msg=f"[DRY RUN] {create_query}")
+            custom_logger.info(msg=f"[DRY RUN] {create_query.as_string(context=cursor)}")
         else:
             cursor.execute(query=create_query)
             custom_logger.info(msg=f"✓ Table {tbl_name} updated successfully.")
@@ -150,7 +166,7 @@ def update_import_timestamp(
 
 def drop_partitions(
     tbl_names: list[tuple[Any, ...]],
-    cursor: extensions.cursor,
+    cursor: psycopg.Cursor[Any],
     partition_start_date: datetime,
     dry_run: bool = True,
 ) -> None:
@@ -159,7 +175,7 @@ def drop_partitions(
 
     Args:
         tbl_names (list[tuple[Any, ...]]): Liste des tables et schémas
-        cursor (extensions.cursor): Curseur de la base de données
+        cursor (psycopg.Cursor): Curseur de la base de données
         partition_start_date (datetime): Date de début de la partition
         dry_run (bool): Si True, affiche les commandes sans les exécuter
     """
@@ -178,9 +194,7 @@ def drop_partitions(
             ]
         )
 
-        drop_query = sql.SQL(string="DROP TABLE IF EXISTS {}.{} CASCADE").format(
-            sql.Identifier(schema), sql.Identifier(partition_name)
-        )
+        drop_query = sql.SQL("DROP TABLE IF EXISTS {} CASCADE").format(sql.Identifier(schema, partition_name))
         if dry_run:
             custom_logger.info(msg=f"[DRY RUN] {drop_query.as_string(context=cursor)}")
         else:
@@ -216,7 +230,7 @@ if __name__ == "__main__":
     settings = get_settings()
 
     # Connect to database
-    pg_conn = psycopg2.connect(
+    pg_conn = psycopg.connect(
         host=settings.db.host,
         port=settings.db.port,
         dbname=settings.db.name,
