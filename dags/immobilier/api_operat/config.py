@@ -4,12 +4,12 @@ nom_projet_operat = "API Opera"
 dag_id_operat = "api_operat_ademe"
 
 execution_options = {
-    "activite": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=1),
+    "activite": ExecutionOptions(load_strategy=LoadStrategy.APPEND),
     "consommations": ExecutionOptions(),
-    "declaration_ademe": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=0),
+    "declaration_ademe": ExecutionOptions(load_strategy=LoadStrategy.APPEND),
     "declarations": ExecutionOptions(),
-    "detail": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=1),
-    "indicateur": ExecutionOptions(load_strategy=LoadStrategy.APPEND, tbl_order=1),
+    "detail": ExecutionOptions(load_strategy=LoadStrategy.APPEND),
+    "indicateur": ExecutionOptions(load_strategy=LoadStrategy.APPEND),
 }
 
 
