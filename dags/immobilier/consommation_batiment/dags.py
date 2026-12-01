@@ -1,6 +1,3 @@
-from datetime import timedelta
-
-from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.sdk import dag
 from airflow.sdk.bases.operator import chain
 from dags.immobilier.config import config_projet_subpath
@@ -15,12 +12,12 @@ from dags.immobilier.consommation_batiment.tasks import (
     source_files,
 )
 from dags.immobilier.oad.config import nom_projet_oad
-from modules.containers import DEFAULT_DATASET_CONTEXT_REPO
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
 from modules.infra.airflow.common_tasks.dbt.tasks import dbt_build_models
 from modules.infra.airflow.common_tasks.s3 import (
     copy_s3_files,
     del_s3_files,
+    looking_for_files,
 )
 from modules.infra.airflow.common_tasks.sql import (
     copy_tmp_table_to_real_table,
@@ -58,23 +55,11 @@ from modules.infra.mails.default_smtp import MailStatus, create_send_mail_callba
 )
 def consommation_des_batiments() -> None:
     """Task definition"""
-    looking_for_files = S3KeySensor(
-        task_id="looking_for_files",
-        aws_conn_id="minio_bucket_dsci",
-        bucket_name="dsci",
-        bucket_key=DEFAULT_DATASET_CONTEXT_REPO.get_list_source_fichier(nom_projet=nom_projet_osfi),
-        mode="reschedule",
-        poke_interval=timedelta(seconds=30),
-        timeout=timedelta(minutes=13),
-        soft_fail=True,
-        on_skipped_callback=create_send_mail_callback(mail_status=MailStatus.SKIP),
-        on_success_callback=create_send_mail_callback(mail_status=MailStatus.START),
-    )
 
     # Ordre des tâches
     chain(
         validate_dag_parameters(),
-        looking_for_files,
+        looking_for_files(nom_projet=nom_projet_osfi),
         create_projet_snapshot(nom_projet_parent=nom_projet_oad),
         create_tmp_tables(execution_options=execution_options, reset_id_seq=False),
         convert_file_to_parquet(),
