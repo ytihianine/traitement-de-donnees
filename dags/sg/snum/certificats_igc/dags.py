@@ -1,15 +1,12 @@
-from datetime import timedelta
-
-from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.sdk import dag
 from airflow.sdk.bases.operator import chain
 from dags.sg.snum.certificats_igc.config import execution_options
 from dags.sg.snum.certificats_igc.tasks import source_files
-from modules.containers import DEFAULT_DATASET_CONTEXT_REPO
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
 from modules.infra.airflow.common_tasks.s3 import (
     copy_s3_files,
     del_s3_files,
+    looking_for_files,
 )
 from modules.infra.airflow.common_tasks.sql import (
     copy_tmp_table_to_real_table,
@@ -44,24 +41,10 @@ nom_projet = "Certificat IGC"
     on_failure_callback=create_send_mail_callback(mail_status=MailStatus.ERROR),
 )
 def certificats_igc() -> None:
-
-    looking_for_files = S3KeySensor(
-        task_id="looking_for_files",
-        aws_conn_id="minio_bucket_dsci",
-        bucket_name="dsci",
-        bucket_key=DEFAULT_DATASET_CONTEXT_REPO.get_list_source_fichier(nom_projet=nom_projet),
-        mode="reschedule",
-        poke_interval=timedelta(seconds=30),
-        timeout=timedelta(minutes=13),
-        soft_fail=True,
-        on_skipped_callback=create_send_mail_callback(mail_status=MailStatus.SKIP),
-        on_success_callback=create_send_mail_callback(mail_status=MailStatus.START),
-    )
-
-    """ Task order """
+    """Task order"""
     chain(
         validate_dag_parameters(),
-        looking_for_files,
+        looking_for_files(nom_projet=nom_projet),
         create_projet_snapshot(),
         create_tmp_tables(execution_options=execution_options, reset_id_seq=False),
         source_files(),
