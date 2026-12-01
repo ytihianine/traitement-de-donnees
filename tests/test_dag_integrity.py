@@ -17,8 +17,8 @@ def test_dag_file_loads_without_error(dagbag: Any, dag_file: str) -> None:
     assert dag_file not in import_errors, f"Erreur d'import de {dag_file} :\n{import_errors[dag_file]}"
 
     assert dags_by_file(dagbag).get(dag_file), (
-        f"{dag_file} déclare un DAG avec @dag mais aucun DAG n'a été chargé : "
-        "la fonction décorée est-elle bien appelée en fin de fichier ?"
+        f"{dag_file} déclare un DAG mais aucun DAG n'a été chargé : "
+        "la fonction décorée par @dag est-elle bien appelée en fin de fichier ?"
     )
 
 
