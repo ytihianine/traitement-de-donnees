@@ -31,7 +31,7 @@ def test_init_requires_exactly_one_mode() -> None:
 def test_local_connection_uses_airflow_keys() -> None:
     db = PgAdapter(host="h", port=5433, dbname="d", user="u", password="p")
     assert db.connection == {"host": "h", "port": 5433, "schema": "d", "login": "u", "password": "p"}
-    assert db.get_uri() == "postgresql://u:****@h:5433/d"
+    assert db.get_uri() == "postgresql://u:****@h:5433/d"  # trufflehog:ignore (masked placeholder URI)
 
 
 # ------------------------------------------------------------------
