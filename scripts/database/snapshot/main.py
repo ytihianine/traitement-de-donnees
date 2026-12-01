@@ -2,7 +2,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-import psycopg2
+import psycopg
 import yaml
 from modules.constants import custom_logger
 from scripts.settings import get_settings
@@ -17,7 +17,7 @@ if __name__ == "__main__":
         config = yaml.safe_load(f)
 
     # Init db connections
-    pg_conn = psycopg2.connect(
+    pg_conn = psycopg.connect(
         host=settings.db.host,
         port=settings.db.port,
         dbname=settings.db.name,
@@ -28,14 +28,14 @@ if __name__ == "__main__":
 
     for item in config:
         # Récupérer l'id du projet
-        query = f"""
+        query = """
             SELECT id_projet
             FROM conf_projet.projet cpp
-            WHERE cpp.projet = '{item["nom_projet"]}'
+            WHERE cpp.projet = %s
             ORDER BY cpp.import_timestamp DESC
             LIMIT 1;
         """
-        pg_cur.execute(query=query)
+        pg_cur.execute(query=query, params=(item["nom_projet"],))
         row = pg_cur.fetchone()
         if row is None:
             custom_logger.error(msg=f"L'ID du projet <{item['nom_projet']}> est introuvable")
@@ -57,7 +57,7 @@ if __name__ == "__main__":
             INSERT INTO versioning.snapshot (id_projet, import_timestamp, snapshot_id, import_date)
             VALUES (%s, %s, %s, %s);
         """
-        pg_cur.execute(query=query, vars=(id_projet, import_timestamp, snapshot_id, import_date))
+        pg_cur.execute(query=query, params=(id_projet, import_timestamp, snapshot_id, import_date))
 
     pg_conn.commit()
     pg_conn.close()

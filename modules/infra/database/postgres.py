@@ -1,28 +1,75 @@
-"""PostgreSQL database handler implementation."""
+"""PostgreSQL database handler implementation, built on psycopg 3."""
 
 from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any, cast
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, LiteralString, cast
 
 import pandas as pd
-import psycopg2
-from sqlalchemy import create_engine
+import psycopg
+from psycopg import sql
+from psycopg.rows import dict_row, tuple_row
 
 from modules.infra.database.base import DBInterface
 
 if TYPE_CHECKING:
-    from airflow.providers.common.sql.hooks.sql import DbApiHook
-    from sqlalchemy.engine.base import Engine
+    from collections.abc import Iterable, Iterator, Sequence
+
+    from airflow.providers.postgres.hooks.postgres import PostgresHook
+    from psycopg.abc import QueryNoTemplate
+
+logger = logging.getLogger(name=__name__)
+
+# Queries accepted by the adapter: plain SQL text, or SQL composed with psycopg.sql.
+type PgQuery = str | sql.SQL | sql.Composed
+type PgParameters = tuple[Any, ...] | dict[str, Any] | None
+
+
+def table_identifier(table: str) -> sql.Identifier:
+    """Quote a ``table`` or ``schema.table`` name as a SQL identifier."""
+    return sql.Identifier(*table.split("."))
+
+
+def column_list(columns: Iterable[str]) -> sql.Composed:
+    """Quote column names as a comma-separated SQL identifier list."""
+    return sql.SQL(", ").join(sql.Identifier(column) for column in columns)
+
+
+def _assignments(columns: Iterable[str], separator: LiteralString) -> sql.Composed:
+    """Build ``"col" = %s`` clauses joined by ``separator``."""
+    return sql.SQL(separator).join(
+        sql.SQL("{column} = {value}").format(column=sql.Identifier(column), value=sql.Placeholder())
+        for column in columns
+    )
+
+
+def _rows_to_dataframe(rows: list[tuple[Any, ...]], columns: list[str]) -> pd.DataFrame:
+    """Build a DataFrame the way ``pandas.read_sql`` does.
+
+    Decimals are coerced to floats and timezone-aware columns are converted to UTC.
+    """
+    df = pd.DataFrame.from_records(data=rows, columns=columns, coerce_float=True)
+    for position, dtype in enumerate(df.dtypes):
+        if isinstance(dtype, pd.DatetimeTZDtype):
+            df.isetitem(position, df.iloc[:, position].dt.tz_convert("UTC").array)
+    return df
 
 
 class PgAdapter(DBInterface):
-    """Handler for PostgreSQL database operations.
+    """Handler for PostgreSQL database operations, using psycopg 3 in every mode.
 
-    Supports two initialization modes:
-    - Airflow mode: via a connection_id referencing an Airflow connection.
-    - Local mode: via direct psycopg2 connection parameters (host, port, dbname, user, password).
+    The connection is resolved in one of two ways:
+    - Airflow mode: ``connection_id`` of an Airflow connection. The connection is opened by
+      ``PostgresHook``, which applies the connection extras (sslmode, options, IAM...).
+    - Local mode: explicit ``host``, ``port``, ``dbname``, ``user`` and ``password``.
+
+    Each call opens its own connection and commits when it succeeds, unless it runs inside
+    ``transaction()``: every call in the block then shares one connection and one transaction.
+
+    Queries can be plain strings or ``psycopg.sql`` compositions. Build dynamic identifiers
+    (schemas, tables, columns) with ``sql.Identifier``, never with string formatting.
     """
 
     def __init__(
@@ -35,7 +82,7 @@ class PgAdapter(DBInterface):
         user: str | None = None,
         password: str | None = None,
     ):
-        """Initialize with either an Airflow connection ID or local psycopg2 parameters.
+        """Initialize with either an Airflow connection ID or local connection parameters.
 
         Args:
             connection_id: Airflow connection ID (Airflow mode).
@@ -62,11 +109,11 @@ class PgAdapter(DBInterface):
                 "password": password,
             }
 
-        self._hook: DbApiHook | None = None
-        self._engine: Engine | None = None
+        self._hook: PostgresHook | None = None
+        self._transaction_conn: psycopg.Connection[Any] | None = None
 
     @property
-    def hook(self) -> DbApiHook:
+    def hook(self) -> PostgresHook:
         """Lazy initialization of PostgresHook (Airflow mode only)."""
         if not self._use_airflow:
             raise RuntimeError("hook is not available in local mode. Use get_conn() instead.")
@@ -77,22 +124,18 @@ class PgAdapter(DBInterface):
         return self._hook
 
     @property
-    def engine(self) -> Engine:
-        """Get SQLAlchemy engine for DataFrame operations."""
-        if self._engine is None:
-            if self._use_airflow:
-                self._engine = cast("Engine", self.hook.get_sqlalchemy_engine())
-            else:
-                p = self._local_params
-                uri = f"postgresql://{p['user']}:{p['password']}@{p['host']}:{p['port']}/{p['dbname']}"
-                self._engine = create_engine(uri)
-        return self._engine
-
-    @property
     def connection(self) -> dict[str, Any]:
+        """Connection parameters, with the Airflow keys (host, port, schema, login, password) in both modes."""
         if self._use_airflow:
             return self.hook.connection.to_dict()
-        return self._local_params
+        p = self._local_params
+        return {
+            "host": p["host"],
+            "port": p["port"],
+            "schema": p["dbname"],
+            "login": p["user"],
+            "password": p["password"],
+        }
 
     def get_uri(self) -> str:
         """Get the database URI."""
@@ -101,185 +144,219 @@ class PgAdapter(DBInterface):
         p = self._local_params
         return f"postgresql://{p['user']}:****@{p['host']}:{p['port']}/{p['dbname']}"
 
-    def get_conn(self) -> Any:
-        """Get a database connection."""
-        if self._use_airflow:
-            return self.hook.get_conn()
-        return psycopg2.connect(**self._local_params)
+    def get_conn(self) -> psycopg.Connection[Any]:
+        """Open a new psycopg 3 connection. The caller is responsible for closing it."""
+        if not self._use_airflow:
+            return psycopg.connect(**self._local_params)
 
-    def execute(self, query: str, parameters: tuple[Any, ...] | dict[str, Any] | None = None) -> None:
-        """Execute a query without returning results."""
-        start_time = time.time()
-        if self._use_airflow:
-            self.hook.run(query, parameters=parameters)
-        else:
-            with self.get_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(query, parameters)
-                conn.commit()
-        logging.debug(f"Query executed in {time.time() - start_time:.2f}s")
+        conn = self.hook.get_conn()
+        if not isinstance(conn, psycopg.Connection):
+            conn.close()
+            raise RuntimeError(
+                "PostgresHook returned a psycopg2 connection. PgAdapter requires psycopg 3: "
+                "install psycopg and SQLAlchemy 2.x so that the Postgres provider uses it."
+            )
+        return conn
 
-    def fetch_one(
-        self, query: str, parameters: tuple[Any, ...] | dict[str, Any] | None = None
-    ) -> dict[str, Any] | None:
+    # ------------------------------------------------------------------
+    # Connection and transaction handling
+    # ------------------------------------------------------------------
+
+    @contextmanager
+    def _connection(self) -> Iterator[psycopg.Connection[Any]]:
+        """Yield the connection of the current transaction, or a new one committed and closed on exit."""
+        if self._transaction_conn is not None:
+            yield self._transaction_conn
+            return
+        with self.get_conn() as conn:
+            yield conn
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Run every call made inside the ``with`` block in a single transaction.
+
+        The transaction is committed when the block exits normally and rolled back when it raises.
+        A nested ``transaction()`` opens a savepoint.
+        """
+        if self._transaction_conn is not None:
+            with self._transaction_conn.transaction():
+                yield
+            return
+
+        with self.get_conn() as conn:
+            self._transaction_conn = conn
+            try:
+                with conn.transaction():
+                    yield
+            finally:
+                self._transaction_conn = None
+
+    def _run(self, cursor: psycopg.Cursor[Any], query: PgQuery, parameters: PgParameters) -> None:
+        """Execute a query on a cursor and log its duration."""
+        start_time = time.perf_counter()
+        cursor.execute(cast("QueryNoTemplate", query), parameters)
+        logger.debug(msg=f"Query executed in {time.perf_counter() - start_time:.2f}s")
+
+    @staticmethod
+    def _as_text(query: PgQuery, conn: psycopg.Connection[Any]) -> str:
+        """Render a query as text, for logging."""
+        return query if isinstance(query, str) else query.as_string(context=conn)
+
+    # ------------------------------------------------------------------
+    # Read operations
+    # ------------------------------------------------------------------
+
+    def fetch_one(self, query: PgQuery, parameters: PgParameters = None) -> dict[str, Any] | None:
         """Fetch a single row as a dictionary."""
-        start_time = time.time()
-        with self.get_conn() as conn, conn.cursor() as cur:
-            cur.execute(query, parameters)
+        with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            self._run(cursor=cur, query=query, parameters=parameters)
             if cur.description is None:
                 raise ValueError("Query did not return a result set")
-            columns = [str(desc[0]) for desc in cur.description]
-            result = cur.fetchone()
+            return cur.fetchone()
 
-        logging.debug(f"Query executed in {time.time() - start_time:.2f}s")
-        if result is None:
-            return None
-        return dict(zip(columns, result, strict=False))
-
-    def fetch_all(self, query: str, parameters: tuple[Any, ...] | dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    def fetch_all(self, query: PgQuery, parameters: PgParameters = None) -> list[dict[str, Any]]:
         """Fetch all rows as a list of dictionaries."""
-        start_time = time.time()
-        with self.get_conn() as conn, conn.cursor() as cur:
-            cur.execute(query, parameters)
+        with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            self._run(cursor=cur, query=query, parameters=parameters)
             if cur.description is None:
                 raise ValueError("Query did not return a result set")
+            return cur.fetchall()
 
-            columns = [str(desc[0]) for desc in cur.description]
-            results = cur.fetchall()
-
-        logging.debug(f"Query executed in {time.time() - start_time:.2f}s")
-        return [dict(zip(columns, row, strict=False)) for row in results]
-
-    def fetch_df(self, query: str, parameters: tuple[Any, ...] | dict[str, Any] | None = None) -> pd.DataFrame:
+    def fetch_df(self, query: PgQuery, parameters: PgParameters = None) -> pd.DataFrame:
         """Fetch results as a pandas DataFrame."""
-        start_time = time.time()
-        logging.info(msg=f"Running statement:\n {query}")
-        if self._use_airflow:
-            df = self.hook.get_pandas_df(sql=query, parameters=parameters)
-        else:
-            df = pd.read_sql(sql=query, con=self.engine, params=parameters)
-        logging.debug(msg=f"Query executed in {time.time() - start_time:.2f}s")
-        return df
+        with self._connection() as conn, conn.cursor(row_factory=tuple_row) as cur:
+            logger.info(msg=f"Running statement:\n {self._as_text(query=query, conn=conn)}")
+            self._run(cursor=cur, query=query, parameters=parameters)
+            if cur.description is None:
+                raise ValueError("Query did not return a result set")
+            columns = [column.name for column in cur.description]
+            rows = cur.fetchall()
+        return _rows_to_dataframe(rows=rows, columns=columns)
 
     def fetch_table_columns(self, schema: str, table: str, sorted: bool = True) -> list[str]:
-        """Fetch the column names of a table."""
-        df = self.fetch_df(
+        """Fetch the column names of a table, without the columns that have a default or an identity."""
+        rows = self.fetch_all(
             query="""
-                SELECT isc.table_catalog, isc.table_schema, isc.table_name, isc.column_name
+                SELECT isc.column_name
                 FROM information_schema.columns isc
                 WHERE
                     isc.table_schema = %s
                     AND isc.table_name = %s
                     AND isc.column_default IS NULL
                     AND isc.is_identity = 'NO'
-                ORDER BY table_schema ASC, table_name ASC, column_name ASC;
+                ORDER BY isc.column_name ASC;
             """,
             parameters=(schema, table),
         )
-        cols = df.loc[:, "column_name"].tolist()
+        cols = [row["column_name"] for row in rows]
         if sorted:
             cols.sort()
         return cols
 
     def fetch_table_pk(self, schema: str, table: str) -> list[str]:
-        """Fetch the primary key column of a table."""
-        query = """
-            SELECT kcu.column_name
-            FROM information_schema.table_constraints tc
-            JOIN information_schema.key_column_usage kcu
-                ON tc.constraint_name = kcu.constraint_name
-                    AND tc.constraint_schema = kcu.constraint_schema
-            WHERE tc.table_schema = %s
-                AND tc.table_name = %s
-                AND tc.constraint_type = 'PRIMARY KEY'
-            ORDER BY kcu.ordinal_position;
-        """
-        df = self.fetch_df(query, parameters=(schema, table))
-        return df.loc[:, "column_name"].tolist()
+        """Fetch the primary key columns of a table, in key order."""
+        rows = self.fetch_all(
+            query="""
+                SELECT kcu.column_name
+                FROM information_schema.table_constraints tc
+                JOIN information_schema.key_column_usage kcu
+                    ON tc.constraint_name = kcu.constraint_name
+                        AND tc.constraint_schema = kcu.constraint_schema
+                WHERE tc.table_schema = %s
+                    AND tc.table_name = %s
+                    AND tc.constraint_type = 'PRIMARY KEY'
+                ORDER BY kcu.ordinal_position;
+            """,
+            parameters=(schema, table),
+        )
+        return [row["column_name"] for row in rows]
+
+    # ------------------------------------------------------------------
+    # Write operations
+    # ------------------------------------------------------------------
+
+    def execute(self, query: PgQuery, parameters: PgParameters = None) -> None:
+        """Execute a query without returning results."""
+        with self._connection() as conn, conn.cursor() as cur:
+            logger.info(msg=f"Running statement:\n {self._as_text(query=query, conn=conn)}")
+            self._run(cursor=cur, query=query, parameters=parameters)
+            if cur.rowcount >= 0:
+                logger.info(msg=f"Rows affected: {cur.rowcount}")
 
     def insert(self, table: str, data: dict[str, Any]) -> None:
-        """Insert a single row into a table."""
-        columns = list(data.keys())
-        values = list(data.values())
-        placeholders = ["%s"] * len(columns)
-
-        query = f"""
-            INSERT INTO {table} ({', '.join(columns)})
-            VALUES ({', '.join(placeholders)})
-        """
-
-        self.execute(query, tuple(values))
+        """Insert a single row into a table (``table`` or ``schema.table``)."""
+        query = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({values})").format(
+            table=table_identifier(table),
+            columns=column_list(data),
+            values=sql.SQL(", ").join(sql.Placeholder() * len(data)),
+        )
+        self.execute(query=query, parameters=tuple(data.values()))
 
     def bulk_insert(self, table: str, data: list[dict[str, Any]]) -> None:
-        """Insert multiple rows into a table."""
+        """Insert multiple rows into a table (``table`` or ``schema.table``)."""
         if not data:
             return
 
         columns = list(data[0].keys())
-        values = [[row[col] for col in columns] for row in data]
-        placeholders = ["%s"] * len(columns)
+        query = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({values})").format(
+            table=table_identifier(table),
+            columns=column_list(columns),
+            values=sql.SQL(", ").join(sql.Placeholder() * len(columns)),
+        )
+        values = [tuple(row[col] for col in columns) for row in data]
 
-        query = f"""
-            INSERT INTO {table} ({', '.join(columns)})
-            VALUES ({', '.join(placeholders)})
-        """
-
-        with self.get_conn() as conn:
-            with conn.cursor() as cur:
-                cur.executemany(query, values)
-            conn.commit()
+        start_time = time.perf_counter()
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.executemany(query, values)
+        logger.debug(msg=f"Bulk insert of {len(values)} rows executed in {time.perf_counter() - start_time:.2f}s")
 
     def update(self, table: str, data: dict[str, Any], where: dict[str, Any]) -> None:
-        """Update rows in a table."""
-        set_clause = ", ".join([f"{k} = %s" for k in data])
-        where_clause = " AND ".join([f"{k} = %s" for k in where])
+        """Update the rows of a table (``table`` or ``schema.table``) matching every ``where`` condition."""
+        if not where:
+            raise ValueError("update() requires at least one where condition.")
 
-        query = f"""
-            UPDATE {table}
-            SET {set_clause}
-            WHERE {where_clause}
-        """
-
-        parameters = tuple(list(data.values()) + list(where.values()))
-        self.execute(query, parameters)
+        query = sql.SQL("UPDATE {table} SET {assignments} WHERE {conditions}").format(
+            table=table_identifier(table),
+            assignments=_assignments(columns=data, separator=", "),
+            conditions=_assignments(columns=where, separator=" AND "),
+        )
+        self.execute(query=query, parameters=(*data.values(), *where.values()))
 
     def delete(self, table: str, where: dict[str, Any]) -> None:
-        """Delete rows from a table."""
-        where_clause = " AND ".join([f"{k} = %s" for k in where])
+        """Delete the rows of a table (``table`` or ``schema.table``) matching every ``where`` condition."""
+        if not where:
+            raise ValueError("delete() requires at least one where condition.")
 
-        query = f"""
-            DELETE FROM {table}
-            WHERE {where_clause}
-        """
+        query = sql.SQL("DELETE FROM {table} WHERE {conditions}").format(
+            table=table_identifier(table),
+            conditions=_assignments(columns=where, separator=" AND "),
+        )
+        self.execute(query=query, parameters=tuple(where.values()))
 
-        self.execute(query, tuple(where.values()))
+    def copy_rows(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
+        """Bulk load rows with ``COPY ... FROM STDIN``, streamed from memory without an intermediate file.
 
-    def begin(self) -> None:
-        """Begin a transaction."""
-        self.execute("BEGIN")
-
-    def commit(self) -> None:
-        """Commit the current transaction."""
-        self.execute("COMMIT")
-
-    def rollback(self) -> None:
-        """Rollback the current transaction."""
-        self.execute("ROLLBACK")
-
-    def copy_expert(self, sql: str, filepath: str) -> None:
-        """
-        Execute PostgreSQL COPY command using file-like object for efficient bulk data transfer.
+        Values are adapted by psycopg like query parameters: ``None`` is loaded as NULL and
+        text is escaped, so tabs, newlines and backslashes are preserved.
 
         Args:
-            sql: COPY command to execute
-            filepath: Path to the file to bulk load
+            table: Target table, ``table`` or ``schema.table``.
+            columns: Target column names, in the order of the values in each row.
+            rows: Rows of Python values.
+
+        Returns:
+            Number of rows loaded.
         """
-        start_time = time.time()
-        if self._use_airflow:
-            self.hook.copy_expert(sql, filepath)
-        else:
-            with self.get_conn() as conn:
-                with conn.cursor() as cur, open(filepath) as f:
-                    cur.copy_expert(sql, f)
-                conn.commit()
-        logging.debug(f"COPY operation executed in {time.time() - start_time:.2f}s")
+        query = sql.SQL("COPY {table} ({columns}) FROM STDIN").format(
+            table=table_identifier(table),
+            columns=column_list(columns),
+        )
+
+        start_time = time.perf_counter()
+        with self._connection() as conn, conn.cursor() as cur:
+            with cur.copy(query) as copy:
+                for row in rows:
+                    copy.write_row(row)
+            row_count = cur.rowcount
+        logger.info(msg=f"COPY of {row_count} rows into {table} executed in {time.perf_counter() - start_time:.2f}s")
+        return row_count
