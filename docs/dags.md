@@ -149,13 +149,12 @@ from modules.domain.pipeline.model import ExecutionOptions, PartitionTimePeriod
 
 execution_options = {
     "ma_table_source": ExecutionOptions(
-        tbl_order=1,
         read_options={"encoding": "utf-8", "sep": ";"},
         is_partitioned=True,
         partition_period=PartitionTimePeriod.MONTH,
         load_strategy=LoadStrategy.INCREMENTAL,
     ),
-    "ma_table_traitée": ExecutionOptions(tbl_order=5),
+    "ma_table_traitée": ExecutionOptions(),
 }
 ```
 
@@ -323,9 +322,9 @@ from modules.domain.pipeline.model import ExecutionOptions
 nom_projet = "Démo traitement données"
 
 execution_options = {
-    "ref_direction": ExecutionOptions(tbl_order=1),
-    "ref_intervention": ExecutionOptions(tbl_order=1),
-    "accompagnement": ExecutionOptions(tbl_order=5),
+    "ref_direction": ExecutionOptions(),
+    "ref_intervention": ExecutionOptions(),
+    "accompagnement": ExecutionOptions(),
 }
 ```
 
