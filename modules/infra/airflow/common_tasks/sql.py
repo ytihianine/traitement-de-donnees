@@ -448,7 +448,6 @@ def copy_tmp_table_to_real_table(
     )
     datasets_context = dataset_context_repo.get_list(nom_projet=nom_projet)
 
-    # Sort by tbl_order to handle foreign key dependencies
     logging.info(msg=f"Nombre de tables à copier: {len(datasets_context)}")
 
     queries: list[sql.Composed] = []
