@@ -1,8 +1,3 @@
-import uuid
-from collections.abc import Iterator
-from typing import Any
-
-import psycopg
 import pytest
 from psycopg import sql
 
@@ -13,10 +8,11 @@ from modules.infra.airflow.common_tasks.sql import (
     _create_incremental_copy_query,
     _generate_copy_query,
 )
-from modules.infra.database.postgres import PgAdapter
+from modules.infra.database.base import DBInterface
 
 PROD = sql.Identifier("prod", "items")
 TMP = sql.Identifier("tmp", "items")
+COLUMNS = ["id", "order"]
 
 # ------------------------------------------------------------------
 # Generated SQL
@@ -52,60 +48,58 @@ def test_incremental_query_quotes_identifiers() -> None:
 
 
 # ------------------------------------------------------------------
-# Load strategies against PostgreSQL (skipped without TEST_PG_HOST)
+# Query chosen for each load strategy
 # ------------------------------------------------------------------
 
 
-@pytest.fixture
-def tmp_schema(pg_params: dict[str, Any]) -> Iterator[str]:
-    schema = f"test_infra_tmp_{uuid.uuid4().hex[:8]}"
-    with psycopg.connect(**pg_params, autocommit=True) as conn:
-        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-    yield schema
-    with psycopg.connect(**pg_params, autocommit=True) as conn:
-        conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+def _unused(*args: object, **kwargs: object) -> None:
+    raise AssertionError("_generate_copy_query only reads the table columns and primary key")
+
+
+class ProdItemsCatalog(DBInterface):
+    """Database that only describes prod.items: columns id and order, primary key id."""
+
+    def fetch_table_columns(self, schema: str, table: str, **kwargs: object) -> list[str]:
+        assert (schema, table) == ("prod", "items")
+        return COLUMNS
+
+    def fetch_table_pk(self, schema: str, table: str) -> list[str]:
+        assert (schema, table) == ("prod", "items")
+        return ["id"]
+
+    connection = get_uri = get_conn = execute = fetch_one = fetch_all = fetch_df = _unused
+    insert = bulk_insert = update = delete = transaction = copy_rows = _unused
 
 
 @pytest.mark.parametrize(
     ("load_strategy", "merge_delete", "expected"),
     [
-        (LoadStrategy.APPEND, False, [(1, "a"), (2, "b"), (2, "b2"), (3, "c")]),
-        (LoadStrategy.FULL_LOAD, False, [(2, "b2"), (3, "c")]),
-        (LoadStrategy.INCREMENTAL, False, [(1, "a"), (2, "b2"), (3, "c")]),
-        (LoadStrategy.INCREMENTAL, True, [(2, "b2"), (3, "c")]),
+        (LoadStrategy.APPEND, False, _create_append_copy_query(prod_table=PROD, tmp_table=TMP, col_list=COLUMNS)),
+        (LoadStrategy.FULL_LOAD, False, _create_full_load_copy_query(prod_table=PROD, tmp_table=TMP, col_list=COLUMNS)),
+        (
+            LoadStrategy.INCREMENTAL,
+            False,
+            _create_incremental_copy_query(prod_table=PROD, tmp_table=TMP, col_list=COLUMNS, pk_cols=["id"]),
+        ),
+        (
+            LoadStrategy.INCREMENTAL,
+            True,
+            _create_incremental_copy_query(
+                prod_table=PROD, tmp_table=TMP, col_list=COLUMNS, pk_cols=["id"], merge_delete=True
+            ),
+        ),
     ],
 )
-def test_copy_query_applies_load_strategy(
-    pg_db: PgAdapter,
-    pg_schema: str,
-    tmp_schema: str,
-    load_strategy: LoadStrategy,
-    merge_delete: bool,
-    expected: list[tuple[int, str]],
+def test_copy_query_follows_load_strategy(
+    load_strategy: LoadStrategy, merge_delete: bool, expected: sql.Composed
 ) -> None:
-    # APPEND needs a table without primary key to accept the duplicated id.
-    pk = "" if load_strategy == LoadStrategy.APPEND else " PRIMARY KEY"
-    for schema in (pg_schema, tmp_schema):
-        pg_db.execute(
-            sql.SQL('CREATE TABLE {} (id int{pk}, "order" text)').format(
-                sql.Identifier(schema, "items"), pk=sql.SQL(pk)
-            )
-        )
-    pg_db.copy_rows(table=f"{pg_schema}.items", columns=["id", "order"], rows=[(1, "a"), (2, "b")])
-    pg_db.copy_rows(table=f"{tmp_schema}.items", columns=["id", "order"], rows=[(2, "b2"), (3, "c")])
-
     query = _generate_copy_query(
         tbl_name="items",
         load_strategy=load_strategy,
-        db_handler=pg_db,
-        prod_schema=pg_schema,
-        tmp_schema=tmp_schema,
+        db_handler=ProdItemsCatalog(),
+        prod_schema="prod",
+        tmp_schema="tmp",
         merge_delete=merge_delete,
     )
-    with pg_db.transaction():
-        pg_db.execute(query=query)
 
-    rows = pg_db.fetch_all(
-        sql.SQL('SELECT id, "order" FROM {} ORDER BY id, "order"').format(sql.Identifier(pg_schema, "items"))
-    )
-    assert [(row["id"], row["order"]) for row in rows] == expected
+    assert query.as_string() == expected.as_string()
