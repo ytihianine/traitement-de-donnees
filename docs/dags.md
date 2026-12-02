@@ -47,45 +47,79 @@ Les workflows peuvent être plus complexes et mélanger des étapes de chacun de
 
 ## Structure des Paramètres
 
-Chaque DAG doit définir ses paramètres selon la structure suivante :
+Les DAGs sont déclarés avec la fabrique de `modules/infra/airflow/dag_factory.py`. Un `DagDefinition` décrit ce qui change d'un DAG à l'autre :
 
 ```python
-from airflow.sdk import dag
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
-from modules.infra.mails.default_smtp import create_send_mail_callback, MailStatus
-from modules.infra.airflow.dag import create_dag_params, create_default_args
+from modules.infra.airflow.dag_factory import DagDefinition
 
-@dag(
+definition = DagDefinition(
     dag_id="id_unique_du_dag",
+    nom_projet=nom_projet,  # Projet déclaré dans la base de configuration (dim_projet)
     schedule="*/15 8-19 * * 1-5",
-    max_active_runs=1,
-    max_consecutive_failed_dag_runs=1,
-    catchup=False,
-    tags=["Tag1", "Tag2"],
+    tags=("Tag1", "Tag2"),
     description="Description courte",
-    default_args=create_default_args(),
-    params=create_dag_params(
-        nom_projet=nom_projet,
-        dag_status=DagStatus.RUN,
-        db_params=DBParams(
-            prod_schema="schema_prod",
-            tmp_schema="schema_tmp",
-        ),
-        feature_flags=FeatureFlagsEnable(
-            db=True,
-            mail=False,
-            s3=False,
-            convert_files=False,
-            download_grist_doc=False,
-        ),
-    ),
-    on_failure_callback=create_send_mail_callback(
-        mail_status=MailStatus.ERROR,
+    dag_status=DagStatus.RUN,  # DEV par défaut : toutes les tâches sont sautées
+    db_params=DBParams(prod_schema="schema_prod"),
+    feature_flags=FeatureFlagsEnable(
+        db=True,
+        mail=False,
+        s3=False,
+        convert_files=False,
+        download_grist_doc=False,
     ),
 )
 ```
 
+| Champ | Défaut | Rôle |
+|-------|--------|------|
+| `dag_id`, `nom_projet`, `schedule`, `db_params`, `feature_flags` | obligatoires | `db_params` ne peut pas être `None` : `validate_dag_parameters()` le refuse à l'exécution |
+| `dag_status` | `DagStatus.DEV` | `DagStatus.DEV` saute toutes les tâches qui appellent `should_skip_task`. Passer `DagStatus.RUN` pour que le DAG traite réellement les données |
+| `description`, `tags` | aucun | Affichés dans l'UI Airflow |
+| `default_args` | `create_default_args()` | Ex : `create_default_args(retries=1, retry_delay=timedelta(minutes=1))` |
+| `max_active_runs` | `1` | Nombre d'exécutions simultanées |
+| `max_consecutive_failed_dag_runs` | `1` | Échecs consécutifs avant mise en pause automatique. `0` désactive la pause |
+| `mail_on_success` | `False` | Envoie aussi un mail quand le DAG réussit |
+
+La fabrique ajoute à chaque DAG, sans qu'il faille le déclarer :
+- un mail en cas d'échec (`on_failure_callback`) ;
+- `catchup=False` et les `params` construits avec `create_dag_params`.
+
 Les `FeatureFlagsEnable` permettent d'activer/désactiver certaines fonctionnalités du dag et/ou des tâches sans avoir à modifier le code.
+
+### Déclarer le DAG
+
+- `create_etl_dag(...)` : chaîne ETL standard, `validate_dag_parameters()` compris (voir l'[exemple complet](#exemple-complet-de-dag)). Seules les tâches de traitement du projet sont à fournir. C'est la fabrique à utiliser pour tout DAG qui charge des données en base.
+- `create_dag(definition=..., steps=[...])` : DAG d'actions sans chargement de données (sauvegarde, nettoyage, opérations Superset...). Il exécute exactement les étapes fournies : la première doit être `validate_dag_parameters`.
+
+Les étapes (`steps`, `processing`, `final_steps`) sont des fonctions **non appelées** : la fabrique les appelle dans le contexte du DAG, dans l'ordre. Une liste imbriquée est une étape dont les tâches s'exécutent en parallèle.
+
+```python
+from functools import partial
+
+from modules.infra.airflow.common_tasks.s3 import copy_s3_files, del_s3_files
+from modules.infra.airflow.common_tasks.validation import validate_dag_parameters
+from modules.infra.airflow.dag_factory import create_dag
+
+create_dag(
+    definition=definition,
+    steps=[
+        validate_dag_parameters,                              # toujours en premier
+        export_databases,                                     # @task ou @task_group
+        [tache_a, tache_b],                                   # exécutées en parallèle
+        partial(del_s3_files, execution_options=execution_options),  # tâche avec arguments
+    ],
+)
+```
+
+Une étape doit renvoyer la ou les tâches à enchaîner. Pour un enchaînement que `chain` ne sait pas exprimer (tâche mappée, dépendance par XCom), écrire une fonction qui crée les tâches et renvoie la dernière :
+
+```python
+def copy_staging_tables_to_prod() -> XComArg:
+    return copy_staging_to_prod.expand(dataset_context=get_projet_datasets_context())
+```
+
+Le décorateur `@dag` n'est à utiliser que si la structure du DAG ne peut pas s'exprimer avec des étapes. Il doit alors conserver `validate_dag_parameters()` en première tâche et `on_failure_callback=create_send_mail_callback(mail_status=MailStatus.ERROR)`.
 
 ## Créer une Tâche Pipeline
 
@@ -172,16 +206,15 @@ mon_task = create_task(
 
 ### Exécution de la Tâche dans un DAG
 
-```python
-from airflow.sdk.bases.operator import chain
+La tâche se passe au DAG **sans l'appeler** :
 
-with mon_dag():
-    validate = validate_dag_parameters()
-    result = mon_task()  # Appel du task
-    chain(
-        validate,
-        result,
-    )
+```python
+create_etl_dag(
+    definition=definition,
+    execution_options=execution_options,
+    source=EtlSource.GRIST,
+    processing=[mon_task],
+)
 ```
 
 ## Tâches Pré-définies Disponibles
@@ -317,11 +350,16 @@ Voici un exemple complet basé sur le pattern réel utilisé dans le projet (cf.
 ### `config.py`
 
 ```python
+from pathlib import Path
+
 from modules.domain.pipeline.model import ExecutionOptions
 
-nom_projet = "Démo traitement données"
+dag_id_demo = "demo_traitement_donnees"
+projet_demo = "Démo traitement données"
+config_projet_subpath = Path("dags/sg/dsci/demo")  # Projet dbt du DAG
 
 execution_options = {
+    "grist_doc": ExecutionOptions(),
     "ref_direction": ExecutionOptions(),
     "ref_intervention": ExecutionOptions(),
     "accompagnement": ExecutionOptions(),
@@ -398,61 +436,52 @@ def activite() -> None:
 ### `dags.py`
 
 ```python
-from airflow.sdk import dag
-from airflow.sdk.bases.operator import chain
-from dags.sg.dsci.demo.config import execution_options, nom_projet
+from dags.sg.dsci.demo.config import config_projet_subpath, dag_id_demo, execution_options, projet_demo
 from dags.sg.dsci.demo.tasks import activite, referentiels
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
-from modules.infra.airflow.common_tasks.grist import download_grist_doc_to_s3
-from modules.infra.airflow.common_tasks.s3 import copy_s3_files, del_s3_files
-from modules.infra.airflow.common_tasks.sql import (
-    copy_tmp_table_to_real_table,
-    create_projet_snapshot,
-    create_tmp_tables,
-    delete_tmp_tables,
-    ensure_partition,
-    update_projet_snapshot_status,
-)
-from modules.infra.airflow.common_tasks.validation import validate_dag_parameters
-from modules.infra.airflow.dag import create_dag_params, create_default_args
-from modules.infra.mails.default_smtp import MailStatus, create_send_mail_callback
+from modules.infra.airflow.dag_factory import DagDefinition, EtlSource, create_etl_dag
 
-
-@dag(
-    dag_id="demo_traitement_donnees",
-    schedule="0 8-12,14-18 * * 1-5",
-    default_args=create_default_args(),
-    max_consecutive_failed_dag_runs=1,
-    max_active_runs=1,
-    catchup=False,
-    params=create_dag_params(
-        nom_projet=nom_projet,
+create_etl_dag(
+    definition=DagDefinition(
+        dag_id=dag_id_demo,
+        nom_projet=projet_demo,
+        schedule="0 8-12,14-18 * * 1-5",
         dag_status=DagStatus.RUN,
-        db_params=DBParams(prod_schema="demo_traitement"),
-        feature_flags=FeatureFlagsEnable(
-            db=True, mail=False, s3=True, convert_files=False, download_grist_doc=True
-        ),
+        db_params=DBParams(prod_schema="demo"),
+        feature_flags=FeatureFlagsEnable(db=True, mail=False, s3=True, convert_files=False, download_grist_doc=True),
     ),
-    on_failure_callback=create_send_mail_callback(mail_status=MailStatus.ERROR),
+    execution_options=execution_options,
+    source=EtlSource.GRIST,
+    processing=[
+        [referentiels, activite],
+    ],
+    dbt_project_subpath=config_projet_subpath,
 )
-def demo_traitement_dag() -> None:
-    chain(
-        validate_dag_parameters(),
-        download_grist_doc_to_s3(dataset_name="grist_doc", workspace_id="dsci"),
-        create_projet_snapshot(),
-        create_tmp_tables(execution_options=execution_options, reset_id_seq=False),
-        [referentiels(), activite()],
-        ensure_partition(execution_options=execution_options),
-        copy_tmp_table_to_real_table(execution_options=execution_options),
-        copy_s3_files(execution_options=execution_options),
-        del_s3_files(execution_options=execution_options),
-        delete_tmp_tables(execution_options=execution_options),
-        update_projet_snapshot_status(),
-    )
-
-
-demo_traitement_dag()
 ```
+
+`create_etl_dag` enchaîne les tâches suivantes :
+
+1. `validate_dag_parameters`
+2. Source, selon `source` :
+   - `EtlSource.GRIST` : `download_grist_doc_to_s3` (dataset `grist_doc`) ;
+   - `EtlSource.S3_FILES` : `looking_for_files`, qui attend les fichiers sources du projet ;
+   - `EtlSource.NONE` : aucune tâche, les tâches de `processing` récupèrent elles-mêmes les données (API, base...).
+3. `create_projet_snapshot`, rattaché au dernier snapshot terminé de `nom_projet_parent` si renseigné
+4. `create_tmp_tables`
+5. Les étapes de `processing`, dans l'ordre
+6. `ensure_partition`, seulement si au moins un dataset de `execution_options` est partitionné (`is_partitioned=True`, valeur par défaut)
+7. `copy_tmp_table_to_real_table`
+8. `refresh_views`, si `refresh_materialized_views=True`
+9. `dbt_build_models`, si `dbt_project_subpath` est renseigné
+10. `update_projet_snapshot_status`
+11. `copy_s3_files`
+12. `del_s3_files`
+13. `delete_tmp_tables`
+14. Les étapes de `final_steps`, dans l'ordre (ex : déclencher les DAGs qui dépendent de celui-ci)
+
+Les tables dont le DDL n'a pas de `PARTITION BY` doivent être déclarées avec `ExecutionOptions(is_partitioned=False)`.
+
+Un DAG qui ne suit pas cette chaîne (stockage Iceberg, DAG d'actions...) est déclaré avec `create_dag`.
 
 ## Bonnes Pratiques
 
@@ -460,14 +489,10 @@ demo_traitement_dag()
 
 ```python
 # Bon : Utilisation de préfixes clairs
-@dag("pipeline_ventes_mensuelles", ...)
-def pipeline_ventes_mensuelles():
-    extract_data = create_task(...)
+DagDefinition(dag_id="pipeline_ventes_mensuelles", ...)
 
 # Éviter : Noms génériques
-@dag("dag1", ...)
-def my_dag():
-    task1 = create_task(...)
+DagDefinition(dag_id="dag1", ...)
 ```
 
 ### 2. Paramétrage
@@ -483,13 +508,16 @@ from modules.constants import (
 ### 3. Gestion des Dépendances
 
 ```python
-# Bon : Utilisation de chain pour la lisibilité
-chain(
-    validate_dag_parameters(),
-    grist_doc(),
-    [transform_data(), compute_metrics()],  # Parallélisation
-    load_data(),
-    cleanup()
+# Bon : une liste d'étapes lisible
+create_dag(
+    definition=definition,
+    steps=[
+        validate_dag_parameters,
+        grist_doc,
+        [transform_data, compute_metrics],  # Parallélisation
+        load_data,
+        cleanup,
+    ],
 )
 ```
 
@@ -521,17 +549,16 @@ def calculer_taux_conversion(df: pd.DataFrame) -> pd.DataFrame:
 
 ### 1. Callbacks de Notification
 
-```python
-from modules.infra.mails.default_smtp import create_send_mail_callback, MailStatus
+La fabrique envoie toujours un mail en cas d'échec. Pour être aussi notifié en cas de succès :
 
-@dag(
+```python
+DagDefinition(
     ...,
-    on_failure_callback=create_send_mail_callback(mail_status=MailStatus.ERROR),
-    on_success_callback=create_send_mail_callback(mail_status=MailStatus.SUCCESS),
+    mail_on_success=True,
 )
-def mon_dag():
-    ...
 ```
+
+Les mails ne partent que si le feature flag `mail` est activé et que le DAG n'est pas en `DagStatus.DEV`.
 
 ### 2. Retry et Timeout
 
@@ -539,9 +566,12 @@ def mon_dag():
 from modules.infra.airflow.dag import create_default_args
 
 # Retry au niveau du DAG
-default_args = create_default_args(
-    retries=2,
-    retry_delay=timedelta(minutes=5),
+DagDefinition(
+    ...,
+    default_args=create_default_args(
+        retries=2,
+        retry_delay=timedelta(minutes=5),
+    ),
 )
 
 # Retry au niveau d'une tâche (via le décorateur @task)
