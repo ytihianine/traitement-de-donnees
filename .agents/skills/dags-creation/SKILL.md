@@ -73,52 +73,7 @@ def looking_for_files(
 
 Si la source est Grist alors,
 ```python
-def download_grist_doc_to_s3(
-    dataset_name: str,
-    grist_host: str = DEFAULT_GRIST_HOST,
-    api_token_key: str = GRIST_API_KEY,
-    use_proxy: bool = True,
-    dag_repo: DagRepository = DEFAULT_DAG_REPO,
-    datasetcontext_repo: DatasetContextRepository = DEFAULT_DATASET_CONTEXT_REPO,
-    **context,
-) -> None:
-    """Download SQLite from a specific Grist doc to S3"""
-    if should_skip_task(context=context, feature_flag=FeatureFlags.DOWNLOAD_GRIST_DOC):
-        return
-
-    dataset_context = datasetcontext_repo.get(nom_projet=PROJECT_NAME, nom_dataset=DATASET_NAME)
-
-    doc_id = dataset_context.src_loc.location
-    if doc_id is None:
-        raise ValueError(
-            f"doc_id is None for dataset {DATASET_NAME} in project {PROJECT_NAME}. Please check the configuration."
-        )
-
-    # Download the Grist document
-    http_config = ClientConfig()
-    if use_proxy:
-        http_config = ClientConfig(proxy=PROXY, user_agent=AGENT)
-
-    request_client = RequestsClient(config=http_config)
-    grist_client = GristClient(
-        http_client=request_client,
-        grist_host=GRIST_HOST,
-        api_token=Variable.get(key=api_token_key),
-    )
-    grist_response = grist_client.download_doc(doc_id=doc_id)
-
-    # Export sqlite file to S3
-    tmp_loc = dataset_context.tmp_loc
-    s3_handler = create_file_handler(
-        handler_type=FileHandlerType.S3,
-        config=FSConfig(),
-    )
-    logging.info(f"Exporting file to < {tmp_loc.validate_location} >")
-    s3_handler.write(
-        file_path=tmp_loc.validate_location,
-        content=grist_response.content,
-    )
-    logging.info(msg="Exported successfully!")
+download_grist_doc_to_s3(dataset_name=GRIST_DATASET_NAME)
 ```
 
 ## Sauvegarde et supression temporaire
