@@ -138,6 +138,6 @@ Vérifications obligatoire:
   ensure_partition()
   ```
 - Mise à jour des valeurs du snapshot lorsque le DAG a été exécuté
-  ```
+  ```python
   update_project_snapshot_status()
   ```
