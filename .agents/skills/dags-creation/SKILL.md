@@ -121,10 +121,20 @@ def download_grist_doc_to_s3(
     logging.info(msg="Exported successfully!")
 ```
 
+## Sauvegarde et supression temporaire
+Avant de sauvegarder les données brutes en base de données, nous passons d'abord par une étape intermédiaire. La copie temporaire des tables.
+```python
+create_tmp_tables(execution_options=execution_options, reset_id_seq=False)
+```
+
+Après les étapes de traitement de la donnée éffectués, les données sont ensuite sauvegarder en base de données.
+```python
+copy_tmp_table_to_real_table(execution_options=execution_options)
+```
 
 ## Vérifications
 
-Vérifications obligatoire:
+Vérifications obligatoires:
 - Validité des paramètres du dag
   ```python
   validate_dag_parameters()
