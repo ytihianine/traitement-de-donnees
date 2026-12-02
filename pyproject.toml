@@ -45,7 +45,7 @@ airflow-providers = [
     "apache-airflow-providers-celery==3.25.0",
     "apache-airflow-providers-common-compat==1.23.1",
     "apache-airflow-providers-common-io==1.11.1",
-    "apache-airflow-providers-common-messaging==2.1.2",
+    "apache-airflow-providers-common-messaging==2.2.0",
     "apache-airflow-providers-common-sql==2.3.0",
     "apache-airflow-providers-http==6.3.0",
     "apache-airflow-providers-postgres==7.1.1",
