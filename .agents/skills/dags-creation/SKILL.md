@@ -41,7 +41,7 @@ Propre à chaque projet.
 )
 ```
 ## Récupération des jeux de données
-L'emplacement des jeux de données est disponibe sur Grist. Il nous indique où se trouve et où stocker les données sources, temporaires et définitifs. 
+L'emplacement des jeux de données est disponibe sur Grist. Il nous indique où se trouve et où stocker les données sources, temporaires et définitives. 
 
 Si la source est S3:
 
@@ -130,6 +130,22 @@ create_tmp_tables(execution_options=execution_options, reset_id_seq=False)
 Après les étapes de traitement de la donnée éffectués, les données sont ensuite sauvegarder en base de données.
 ```python
 copy_tmp_table_to_real_table(execution_options=execution_options)
+```
+
+Enfn, on supprime les tables temporaires créées précédemment.
+```python
+delete_tmp_tables(execution_options=execution_options)
+```
+
+## Créations de modèles DBT
+Les modèles DBT vont servir d'outil de traitement de données. Pour chaque modifications voulue, nous allons garder la donnée semi-brute (qui a été légerement traitée) afin de créer de nouvelles tables. 
+
+Un dossier dédié à cette étape. La structure suivante est attendu
+```
+├── models: dossier avec les modèles
+|   ├── model.sql: modèle DBT
+|   └── sources.yml: tables SQL sources
+└── dbt_project.yml: configuration des modèles
 ```
 
 ## Vérifications
