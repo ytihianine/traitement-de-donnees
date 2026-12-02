@@ -51,7 +51,7 @@ airflow-providers = [
     "apache-airflow-providers-postgres==7.1.1",
     "apache-airflow-providers-smtp==3.2.2",
     "apache-airflow-providers-standard==1.21.0",
-    "apache-airflow-providers-openlineage==2.20.3",
+    "apache-airflow-providers-openlineage==2.21.1",
 ]
 
 # ---- Iceberg / S3 ----------------------------------------------------------
