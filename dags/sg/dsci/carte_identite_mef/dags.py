@@ -23,7 +23,7 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.GRIST,
-    processing=[
+    processing_tasks=[
         [effectif, budget, taux_agent, plafond],
     ],
 )

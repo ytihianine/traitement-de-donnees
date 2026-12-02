@@ -21,6 +21,6 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.S3_FILES,
-    processing=[sources],
+    processing_tasks=[sources],
     dbt_project_subpath=config_projet_subpath,
 )

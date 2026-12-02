@@ -156,12 +156,12 @@ def test_grist_etl_chain_with_every_option() -> None:
     dag = create_etl_dag(
         definition=make_definition(),
         execution_options=PARTITIONED,
-        processing=[transform_a],
+        processing_tasks=[transform_a],
         source=EtlSource.GRIST,
         dbt_project_subpath=Path("dags/projet_test"),
         nom_projet_parent="Projet parent",
         refresh_materialized_views=True,
-        final_steps=[partial(EmptyOperator, task_id="end_task")],  # type: ignore
+        final_tasks=[partial(EmptyOperator, task_id="end_task")],  # type: ignore
     )
 
     assert linear_task_order(dag) == [
@@ -190,7 +190,7 @@ def test_s3_files_etl_chain_waits_for_the_project_files() -> None:
     dag = create_etl_dag(
         definition=make_definition(),
         execution_options=PARTITIONED,
-        processing=[transform_a, transform_b],
+        processing_tasks=[transform_a, transform_b],
         source=EtlSource.S3_FILES,
     )
 
@@ -209,7 +209,7 @@ def test_etl_chain_without_source_step_or_optional_steps() -> None:
     dag = create_etl_dag(
         definition=make_definition(),
         execution_options=NOT_PARTITIONED,
-        processing=[transform_a],
+        processing_tasks=[transform_a],
         source=EtlSource.NONE,
     )
 

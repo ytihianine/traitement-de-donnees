@@ -22,6 +22,6 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.GRIST,
-    processing=[source_grist],
+    processing_tasks=[source_grist],
     dbt_project_subpath=config_projet_subpath,
 )

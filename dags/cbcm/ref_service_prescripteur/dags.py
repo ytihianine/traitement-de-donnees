@@ -23,6 +23,6 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.GRIST,
-    processing=[grist_source, fetch_from_db, load_to_grist],
+    processing_tasks=[grist_source, fetch_from_db, load_to_grist],
     nom_projet_parent="Données comptable",
 )

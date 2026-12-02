@@ -27,5 +27,5 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.GRIST,
-    processing=[abonnes_visites, budget, enquetes, metiers, ressources_humaines],
+    processing_tasks=[abonnes_visites, budget, enquetes, metiers, ressources_humaines],
 )

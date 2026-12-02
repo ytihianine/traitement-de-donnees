@@ -18,6 +18,6 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.S3_FILES,
-    processing=[source_files],
+    processing_tasks=[source_files],
     dbt_project_subpath=config_projet_subpath,
 )

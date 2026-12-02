@@ -14,7 +14,7 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.GRIST,
-    processing=[
+    processing_tasks=[
         [referentiels, activite],
     ],
     dbt_project_subpath=config_projet_subpath,

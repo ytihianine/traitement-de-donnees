@@ -26,7 +26,7 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.S3_FILES,
-    processing=[convert_file_to_parquet, source_files, additionnal_files],
+    processing_tasks=[convert_file_to_parquet, source_files, additionnal_files],
     nom_projet_parent=nom_projet_oad,
     refresh_materialized_views=True,
     dbt_project_subpath=config_projet_subpath,

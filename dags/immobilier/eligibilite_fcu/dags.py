@@ -25,6 +25,6 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.NONE,
-    processing=[bien_localisation, process_fcu_result],
+    processing_tasks=[bien_localisation, process_fcu_result],
     nom_projet_parent=nom_projet_oad,
 )

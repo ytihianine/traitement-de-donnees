@@ -20,6 +20,6 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.NONE,
-    processing=[code_geographique, geojson, code_iso],
+    processing_tasks=[code_geographique, geojson, code_iso],
     refresh_materialized_views=True,
 )

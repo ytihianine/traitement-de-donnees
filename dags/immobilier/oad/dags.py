@@ -63,10 +63,10 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.S3_FILES,
-    processing=[convert_file_to_parquet, tasks_oad_caracteristiques, tasks_oad_indicateurs],
+    processing_tasks=[convert_file_to_parquet, tasks_oad_caracteristiques, tasks_oad_indicateurs],
     refresh_materialized_views=True,
     dbt_project_subpath=config_projet_subpath,
-    final_steps=[
+    final_tasks=[
         # Le mail de succès est envoyé avant de déclencher les DAGs liés.
         partial(
             EmptyOperator,

@@ -213,7 +213,7 @@ create_etl_dag(
     definition=definition,
     execution_options=execution_options,
     source=EtlSource.GRIST,
-    processing=[mon_task],
+    processing_tasks=[mon_task],
 )
 ```
 
@@ -452,7 +452,7 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.GRIST,
-    processing=[
+    processing_tasks=[
         [referentiels, activite],
     ],
     dbt_project_subpath=config_projet_subpath,

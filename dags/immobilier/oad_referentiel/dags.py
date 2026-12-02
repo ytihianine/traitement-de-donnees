@@ -17,7 +17,7 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.S3_FILES,
-    processing=[ref_typologie],
+    processing_tasks=[ref_typologie],
     nom_projet_parent=nom_projet_oad,
     refresh_materialized_views=True,
 )

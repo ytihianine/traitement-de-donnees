@@ -37,9 +37,9 @@ from modules.infra.mails.default_smtp import MailStatus, create_send_mail_callba
 
 # A step is called with no argument inside the DAG context and returns what `chain` links:
 # an operator, an XComArg (`@task`) or a TaskGroup (`@task_group`). Pass it uncalled; use
-# `functools.partial` to bind arguments. A list of steps is a stage whose steps run in parallel.
-Step = Callable[[], Any]
-Stage = Step | Sequence[Step]
+# `functools.partial` to bind arguments. A list of tasks is a stage whose tasks run in parallel.
+Task = Callable[[], Any]
+Stage = Task | Sequence[Task]
 
 GRIST_DOC_DATASET = "grist_doc"
 
@@ -106,32 +106,32 @@ def create_dag(definition: DagDefinition, steps: Sequence[Stage]) -> DAG:
 def create_etl_dag(
     definition: DagDefinition,
     execution_options: Mapping[str, ExecutionOptions],
-    processing: Sequence[Stage],
+    processing_tasks: Sequence[Stage],
     source: EtlSource,
     dbt_project_subpath: Path | None = None,
     nom_projet_parent: str | None = None,
     refresh_materialized_views: bool = False,
-    final_steps: Sequence[Stage] = (),
+    final_tasks: Sequence[Stage] = (),
 ) -> DAG:
     """Create a DAG running the standard ETL chain around the project's own processing steps.
 
     Chain: validate params -> fetch the source -> create the project snapshot -> create tmp tables
     -> `processing` -> ensure partitions -> copy tmp tables to prod -> refresh materialized views -> dbt build
     -> mark the snapshot as done -> archive S3 files -> delete S3 source and tmp files -> delete tmp tables
-    -> `final_steps`.
+    -> `final_tasks`.
 
     Partitions are only ensured when at least one dataset of `execution_options` is partitioned.
 
     Args:
         definition: DAG settings.
         execution_options: Execution options of every dataset of the DAG, keyed by dataset name.
-        processing: Stages that fill the tmp tables, run in order (see `create_dag`).
+        processing_tasks: Stages that fill the tmp tables, run in order (see `create_dag`).
         source: Where the raw data comes from.
         dbt_project_subpath: dbt project path relative to the repo root, e.g. `Path("dags/sg/dsci/demo")`.
             No dbt build when None.
         nom_projet_parent: Project whose latest completed snapshot is the parent of this DAG's snapshot.
         refresh_materialized_views: Refresh the materialized views of the prod schema once the data is loaded.
-        final_steps: Stages run after the cleanup, e.g. to trigger the DAGs that depend on this one.
+        final_tasks: Stages run after the cleanup, e.g. to trigger the DAGs that depend on this one.
 
     Returns:
         The DAG, registered in Airflow like a `@dag`-decorated one.
@@ -147,7 +147,7 @@ def create_etl_dag(
         *source_steps[source],
         partial(create_projet_snapshot, nom_projet_parent=nom_projet_parent),
         partial(create_tmp_tables, execution_options=execution_options),
-        *processing,
+        *processing_tasks,
         partial(ensure_partition, execution_options=execution_options),
         partial(copy_tmp_table_to_real_table, execution_options=execution_options),
         *([refresh_views] if refresh_materialized_views else []),
@@ -156,7 +156,7 @@ def create_etl_dag(
         copy_s3_files,
         del_s3_files,
         delete_tmp_tables,
-        *final_steps,
+        *final_tasks,
     ]
     return _build_dag(definition=definition, stages=stages, fileloc=_caller_file())
 
@@ -200,15 +200,15 @@ def _build_dag(definition: DagDefinition, stages: Sequence[Stage], fileloc: str)
 
 def _run_stage(stage: Stage) -> Any:
     if callable(stage):
-        return _run_step(stage)
-    return [_run_step(step) for step in stage]
+        return _run_task(stage)
+    return [_run_task(task) for task in stage]
 
 
-def _run_step(step: Step) -> Any:
-    result = step()
+def _run_task(task: Task) -> Any:
+    result = task()
     if result is None:
         raise TypeError(
-            f"DAG step {step!r} returned None. A step must return the task(s) to chain: "
+            f"DAG task {task!r} returned None. A task must return the task(s) to chain: "
             "pass the @task / @task_group function itself, or return the last task created."
         )
     return result

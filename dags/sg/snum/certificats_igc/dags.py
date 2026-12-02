@@ -18,5 +18,5 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.S3_FILES,
-    processing=[source_files],
+    processing_tasks=[source_files],
 )

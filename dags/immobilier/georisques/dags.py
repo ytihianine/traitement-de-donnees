@@ -23,7 +23,7 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.NONE,
-    processing=[georisques_group],
+    processing_tasks=[georisques_group],
     nom_projet_parent=nom_projet_oad,
     dbt_project_subpath=config_projet_subpath,
 )

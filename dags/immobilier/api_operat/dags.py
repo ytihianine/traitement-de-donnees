@@ -22,6 +22,6 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.NONE,
-    processing=[source, output],
+    processing_tasks=[source, output],
     nom_projet_parent=nom_projet_oad,
 )
