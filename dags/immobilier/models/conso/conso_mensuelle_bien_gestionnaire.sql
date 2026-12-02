@@ -62,7 +62,7 @@ with conso_mensuelle as (
         dim_bgc.sum_indicateur_poste_occ_source,
         dim_bgc.sum_indicateur_resident_occ_source
     from {{ source('siep', 'conso_mensuelle') }} as scm
-    left join from {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
+    left join {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
         on dim_bgc.osfi_import_timestamp = scm.import_timestamp
         and dim_bgc.code_bat_gestionnaire = scm.code_bat_gestionnaire
 )
