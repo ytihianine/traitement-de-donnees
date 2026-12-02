@@ -4,8 +4,9 @@ select
     dim_bgc.snapshot_id,
     dim_bgc.oad_import_timestamp,
     dim_bgc.osfi_import_timestamp,
-    dim_bgc.code_gestionnaire,
     dim_bgc.code_site,
+    dim_bgc.code_bat_ter,
+    dim_bgc.code_gestionnaire,
     dim_bgc.categorie_administrative_liste_bat,
     dim_bgc.categorie_administrative_principale_bat,
     dim_bgc.date_construction_annee_corrigee,
@@ -56,12 +57,13 @@ select
     dim_bgc.sum_indicateur_sub_occ_source,
     dim_bgc.sum_indicateur_poste_occ_source,
     dim_bgc.sum_indicateur_resident_occ_source,
-    sfau.code_bat_gestionnaire,
-    sfau.annee as annee,
-    sfau.fluide as fluide,
-    sfau.type_facture as type_facture,
-    sfau.montant_facture as montant_facture
-from {{ source('siep', 'facture_annuelle_unpivot') }} as sfau
-left join from {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
-    on dim_bgc.osfi_import_timestamp = sfau.import_timestamp
-    and dim_bgc.code_bat_gestionnaire = sfau.code_bat_gestionnaire
+    scau.code_bat_gestionnaire,
+    scau.annee as annee,
+    scau.fluide as fluide,
+    scau.type_conso as type_conso,
+    scau.conso as conso,
+    scau.import_timestamp as scau_import_timestamp
+from {{ source('siep', 'conso_annuelle_unpivot') }} as scau
+left join {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
+    on dim_bgc.osfi_import_timestamp = scau.import_timestamp
+    and dim_bgc.code_bat_gestionnaire = scau.code_bat_gestionnaire

@@ -17,6 +17,7 @@ sources:
       - name: bien_note
       - name: bien_etat_de_sante
       - name: bien_accessibilite_detail
+      - name: bien_localisation
       # Consommation
       - name: conso_mensuelle
       - name: bien_information_complementaire
@@ -28,6 +29,10 @@ sources:
       - name: bien_eligibilite_fcu
       # Géorisque
       - name: bien_georisque
+  - name: commun_silver
+    schema: commun_silver
+    tables:
+      - name: departement_region_complet
   - name: versioning
     schema: versioning
     tables:
