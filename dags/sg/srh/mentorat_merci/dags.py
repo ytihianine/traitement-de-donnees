@@ -1,5 +1,5 @@
-from airflow.sdk import dag
-from airflow.sdk.bases.operator import chain
+from functools import partial
+
 from dags.sg.srh.mentorat_merci.config import (
     execution_options,
 )
@@ -7,54 +7,30 @@ from dags.sg.srh.mentorat_merci.tasks import (
     agent_inscrit,
     generer_binomes,
 )
-from modules.domain.dag.model import DagStatus, FeatureFlagsEnable
+from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
 from modules.infra.airflow.common_tasks.s3 import copy_s3_files, del_s3_files, looking_for_files
 from modules.infra.airflow.common_tasks.validation import validate_dag_parameters
-from modules.infra.airflow.dag import create_dag_params, create_default_args
-from modules.infra.mails.default_smtp import MailStatus, create_send_mail_callback
+from modules.infra.airflow.dag_factory import DagDefinition, create_dag
 
-# Mails
 nom_projet = "Mentorat MERCI"
-LINK_DOC_PIPELINE = "Non-défini"
-LINK_DOC_DATA = "Non-défini"
 
-
-# Définition du DAG
-@dag(
-    dag_id="mentorat_merci",
-    schedule="*/15 8-19 * * 1-5",
-    max_active_runs=1,
-    max_consecutive_failed_dag_runs=1,
-    catchup=False,
-    tags=["SRH", "Mentorat MERCI"],
-    description="Génération de binômes pour le session Mentorat MERCI",
-    default_args=create_default_args(),
-    params=create_dag_params(
+create_dag(
+    definition=DagDefinition(
+        dag_id="mentorat_merci",
         nom_projet=nom_projet,
+        schedule="*/15 8-19 * * 1-5",
+        tags=("SRH", "Mentorat MERCI"),
+        description="Génération de binômes pour le session Mentorat MERCI",
         dag_status=DagStatus.RUN,
-        db_params=None,
+        db_params=DBParams(prod_schema="unused"),
         feature_flags=FeatureFlagsEnable(db=False, mail=True, s3=True, convert_files=False, download_grist_doc=False),
     ),
-    on_failure_callback=create_send_mail_callback(
-        mail_status=MailStatus.ERROR,
-    ),
+    steps=[
+        validate_dag_parameters,
+        partial(looking_for_files, nom_projet=nom_projet),
+        agent_inscrit,
+        generer_binomes,
+        partial(copy_s3_files, execution_options=execution_options),
+        partial(del_s3_files, execution_options=execution_options),
+    ],
 )
-def mentorat_merci() -> None:
-    """Task definition"""
-
-    # Ordre des tâches
-    chain(
-        validate_dag_parameters(),
-        looking_for_files(nom_projet=nom_projet),
-        agent_inscrit(),
-        generer_binomes(),
-        copy_s3_files(
-            execution_options=execution_options,
-        ),
-        del_s3_files(
-            execution_options=execution_options,
-        ),
-    )
-
-
-mentorat_merci()

@@ -462,7 +462,7 @@ from modules.infra.mails.default_smtp import create_send_mail_callback, MailStat
 on_failure = create_send_mail_callback(MailStatus.ERROR)
 on_success = create_send_mail_callback(MailStatus.SUCCESS)
 
-# Utilisation dans DAG
+# Utilisation dans un DAG déclaré avec @dag
 @dag(
     on_failure_callback=on_failure,
     on_success_callback=on_success,
@@ -470,6 +470,8 @@ on_success = create_send_mail_callback(MailStatus.SUCCESS)
 def my_dag():
     pass
 ```
+
+Les DAGs déclarés avec `create_dag` / `create_etl_dag` reçoivent le callback d'échec automatiquement, et celui de succès avec `DagDefinition(mail_on_success=True)`.
 
 ## 7. Module Airflow (`infra/airflow/`)
 
@@ -481,6 +483,7 @@ Tâches Airflow génériques réutilisables dans tous les pipelines.
 | Fichier | Contenu |
 |---------|---------|
 | `dag.py` | `create_dag_params`, `create_default_args`, `AirflowDagRepository`, `should_skip_task` |
+| `dag_factory.py` | `DagDefinition`, `EtlSource`, `create_dag`, `create_etl_dag` — fabrique de DAGs (voir [le guide des DAGs](dags.md#structure-des-paramètres)) |
 | `task.py` | `create_task` — fabrique de tâches Airflow génériques basées sur `PipelineDescriptor` |
 | `common_tasks/validation.py` | `validate_dag_parameters` |
 | `common_tasks/sql.py` | `create_projet_snapshot`, `update_projet_snapshot_status`, `ensure_partition`, `create_tmp_tables`, `delete_tmp_tables`, `copy_tmp_table_to_real_table`, `refresh_views` |
