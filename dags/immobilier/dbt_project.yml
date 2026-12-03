@@ -44,9 +44,9 @@ models:
     fcu:
       +materialized: table
       schema: silver
-    georisque:
-      +materialized: table
-      schema: silver
+    # georisque:
+    #   +materialized: table
+    #   schema: silver
     operat:
       +materialized: table
       schema: silver

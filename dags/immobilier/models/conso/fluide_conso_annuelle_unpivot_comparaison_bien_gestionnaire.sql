@@ -56,16 +56,15 @@ select
     dim_bgc.sum_indicateur_sub_occ_source,
     dim_bgc.sum_indicateur_poste_occ_source,
     dim_bgc.sum_indicateur_resident_occ_source,
-    sfauc.code_bat_gestionnaire,
-    sfauc.annee,
-    sfauc.annee_comparaison,
-    sfauc.fluide,
-    sfauc.type_facture,
-    sfauc.montant_facture,
-    sfauc.montant_facture_comparaison,
-    sfauc.diff_vs_comparaison,
-    sfauc.import_timestamp
-from {{ source('siep', 'facture_annuelle_unpivot_comparaison') }} as sfauc
-left join from {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
-    on dim_bgc.osfi_import_timestamp = sfauc.import_timestamp
-    and dim_bgc.code_bat_gestionnaire = sfauc.code_bat_gestionnaire
+    scauc.code_bat_gestionnaire,
+    scauc.annee,
+    scauc.annee_comparaison,
+    scauc.fluide,
+    scauc.type_conso,
+    scauc.conso,
+    scauc.conso_comparaison,
+    scauc.diff_vs_comparaison
+from {{ source('siep', 'conso_annuelle_unpivot_comparaison') }} as scauc
+left join {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
+    on dim_bgc.osfi_import_timestamp = scauc.import_timestamp
+    and dim_bgc.code_bat_gestionnaire = scauc.code_bat_gestionnaire

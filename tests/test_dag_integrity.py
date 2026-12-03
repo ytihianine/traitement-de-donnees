@@ -18,7 +18,8 @@ def test_dag_file_loads_without_error(dagbag: Any, dag_file: str) -> None:
 
     assert dags_by_file(dagbag).get(dag_file), (
         f"{dag_file} déclare un DAG mais aucun DAG n'a été chargé : "
-        "la fonction décorée par @dag est-elle bien appelée en fin de fichier ?"
+        "create_dag / create_etl_dag est-il appelé au niveau du module, "
+        "ou la fonction décorée par @dag est-elle bien appelée en fin de fichier ?"
     )
 
 

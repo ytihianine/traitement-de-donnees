@@ -11,7 +11,7 @@ with cte_conso_corr_agregee as (
         sum(case when scau.fluide in ('gaz_pci', 'fioul') then scau.conso else 0 end) as conso_corr_gazpci_fioul,
         sum(case when scau.fluide in ('RCU') then scau.conso else 0 end) as conso_corr_rcu
     from {{ source('siep', 'conso_annuelle_unpivot') }} as scau
-    left join from {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
+    left join {{ ref('dim_bien_gestionnaire_complet') }} as dim_bgc
         on scau.import_timestamp = dim_bgc.osfi_import_timestamp
         and scau.code_bat_gestionnaire = dim_bgc.code_bat_gestionnaire
     where scau.type_conso = 'CORRIGEE'

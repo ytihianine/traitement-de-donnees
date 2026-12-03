@@ -135,26 +135,6 @@ def additionnal_files() -> None:
         ),
         execution_options=config.execution_options,
     )
-    facture_annuelle_unpivot = create_task(
-        pipeline=PipelineDescriptor(
-            input_datasets=(Dataset("conso_annuelle"),),
-            output_dataset=Dataset("facture_annuelle_unpivot"),
-            operation=process.process_facture_annuelle_unpivot,
-            use_input_results_as_operation_args=True,
-            add_metadata=True,
-        ),
-        execution_options=config.execution_options,
-    )
-    facture_annuelle_unpivot_comparaison = create_task(
-        pipeline=PipelineDescriptor(
-            input_datasets=(Dataset("facture_annuelle_unpivot_comparaison"),),
-            output_dataset=Dataset("strategie"),
-            operation=process.process_facture_annuelle_unpivot_comparaison,
-            use_input_results_as_operation_args=True,
-            add_metadata=True,
-        ),
-        execution_options=config.execution_options,
-    )
     conso_statut_par_fluide = create_task(
         pipeline=PipelineDescriptor(
             input_datasets=(Dataset("conso_annuelle"),),
