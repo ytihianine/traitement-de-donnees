@@ -18,28 +18,14 @@ La pipeline générale de tout projet se déroule ainsi:
 5. Supression des données temporaires
 6. Création de modèles DBT propres aux besoins métiers
 
+## Architecture du projet
+L'architecture du projet doit être construit de la sorte: [architecture](../../../docs/convention.md#dags)
+
 ## Définition du dag
 Propre à chaque projet.
+Se référer à la doc dans [docs/dags.md](../../../docs/dags.md#structure-des-paramètres)
 
-```python
-@dag(
-    dag_id=DAG_ID,
-    schedule=TIME_SCHEDULER,
-    max_active_runs=1,
-    max_consecutive_failed_dag_runs=1,
-    catchup=False,
-    tags=[TAGS],
-    description=DESCRIPTION,
-    default_args=create_default_args(retries=0),
-    params=create_dag_params(
-        nom_projet=PROJECT_NAME,
-        dag_status=DagStatus.RUN,
-        db_params=DBParams(prod_schema=SCHEMA_NAME),
-        feature_flags=FeatureFlagsEnable(db=True, mail=False, s3=False, convert_files=False, download_grist_doc=True),
-    ),
-    on_failure_callback=create_send_mail_callback(mail_status=MailStatus.ERROR),
-)
-```
+
 ## Récupération des jeux de données
 L'emplacement des jeux de données est disponibe sur Grist. Il nous indique où se trouve et où stocker les données sources, temporaires et définitives. 
 # TO DO

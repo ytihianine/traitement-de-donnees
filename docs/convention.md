@@ -17,7 +17,7 @@ Tous les dags doivent êtres organisés de la façon suivante:
 .
 ├── dags
 │   ├── projet_X
-│   │   ├── grist
+│   │   ├── grist (Optionnel)
 │   │   │   ├── sql   # Contient les scripts sql
 │   │   │   │   └── projet_X.sql
 │   │   │   ├── config.py   # Configuration propre au dag (execution_options, constantes ...)
@@ -28,7 +28,8 @@ Tous les dags doivent êtres organisés de la façon suivante:
 │   │   │   ├── types.py   # (Optionnel) Types propres au dag
 │   │   │   ├── readme.md   # Documentation du dag
 │   │   │   ├── tests    # (Optionnel) Tests du processing
-│   │   │   └── tasks.py  # Contient les tâches spécifiques au dag
+│   │   │   ├── tasks.py  # Contient les tâches spécifiques au dag
+|   |   |   └── dbt_project.yml Contient les configurations importantes pour les modèles DBT 
 ```
 
 ## S3
