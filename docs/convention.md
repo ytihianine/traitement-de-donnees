@@ -85,6 +85,16 @@ En complément, le suffix `_vw` doit être rajouté pour faciliter la recherche.
 Les colonnes suivent les même règles que les tables.
 En complément, si une même information est présente dans plusieurs tables, il faut s'assurer de conserver le même nom de colonne par cohérence.
 
+### Modèles DBT
+
+- dbt_project.yml:
+  
+  Chaque projet doit avoir un nom.
+  `name: PROJECT_NAME`
+  Ensuite, on indique où trouver les modèles.
+  `models:`
+- 
+
 ## Grist
 Ces conventions visent à faciliter le traitement des données issues de Grist.
 - Les tables de documentations

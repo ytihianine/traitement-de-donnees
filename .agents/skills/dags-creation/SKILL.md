@@ -71,7 +71,7 @@ download_grist_doc_to_s3(dataset_name=GRIST_DATASET_NAME)
 - définitions des tables pour la base de donnée
 
 ## Sauvegarde et supression temporaire
-Avant de sauvegarder les données brutes en base de données, les données sont stockés temporairement tant que toutes les étapes de traitement ne sont pas finalisées.
+Avant de sauvegarder les données brutes en base de données, les données sont stockées temporairement tant que toutes les étapes de traitement ne sont pas finalisées.
 
 ### A laisser dans l'exemple final
 
@@ -86,12 +86,15 @@ delete_tmp_tables(execution_options=execution_options)
 ```
 
 ## Créations de modèles DBT
-Les modèles DBT vont servir d'outil de traitement de données. Pour chaque modifications voulue, nous allons garder la donnée semi-brute (qui a été légerement traitée) afin de créer de nouvelles tables. 
+Les modèles DBT vont servir d'outils de traitement de données. Pour chaque modifications voulues, nous allons garder la donnée semi-brute (qui a été légerement traitée) afin de créer de nouvelles tables. 
 
-Un dossier dédié à cette étape. La structure suivante est attendu
+La structure suivante est attendue.
 ```
 ├── models: dossier avec les modèles
-|   ├── model.sql: modèle DBT
+|   ├── theme1: dossier avec un thème métier
+|   |    └── model.sql: modèle DBT répondant à un besoin du thème 1
+|   ├── theme2: dossier avec un autre thème métier
+|   |    └── model.sql: modèle DBT répondant à un besoin du thème 2
 |   └── sources.yml: tables SQL sources
 └── dbt_project.yml: configuration des modèles
 ```
