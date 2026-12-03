@@ -12,8 +12,8 @@ Le skill est utilisé lorsqu'un besoin métier a été ciblé et que nous souhai
 ## Pipeline
 La pipeline générale de tout projet se déroule ainsi:
 1. Récupération des données brutes
-2. Sauvegarde temporaire des données
-3. Opérations de pre-processing et formalisation
+2. Opérations de pre-processing et normalisation
+3. Sauvegarde temporaire des données
 4. Stockage en base de données
 5. Supression des données temporaires
 6. Création de modèles DBT propres aux besoins métiers
@@ -42,7 +42,9 @@ Propre à chaque projet.
 ```
 ## Récupération des jeux de données
 L'emplacement des jeux de données est disponibe sur Grist. Il nous indique où se trouve et où stocker les données sources, temporaires et définitives. 
-
+# TO DO
+- chemins d'accès des datasets dans la base de données
+- les credentials
 Si la source est S3:
 
 ```python
@@ -76,18 +78,23 @@ Si la source est Grist alors,
 download_grist_doc_to_s3(dataset_name=GRIST_DATASET_NAME)
 ```
 
+## Normalisation des données
+### TO DO
+- récupération & analyse des fichiers
+- fonctions de processing/normal
+- définitions des tables pour la base de donnée
+
 ## Sauvegarde et supression temporaire
-Avant de sauvegarder les données brutes en base de données, nous passons d'abord par une étape intermédiaire. La copie temporaire des tables.
+Avant de sauvegarder les données brutes en base de données, les données sont stockés temporairement tant que toutes les étapes de traitement ne sont pas finalisées.
+
+### A laisser dans l'exemple final
+
 ```python
 create_tmp_tables(execution_options=execution_options, reset_id_seq=False)
 ```
-
-Après les étapes de traitement de la donnée éffectués, les données sont ensuite sauvegarder en base de données.
 ```python
 copy_tmp_table_to_real_table(execution_options=execution_options)
 ```
-
-Enfn, on supprime les tables temporaires créées précédemment.
 ```python
 delete_tmp_tables(execution_options=execution_options)
 ```
