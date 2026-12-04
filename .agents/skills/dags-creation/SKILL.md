@@ -29,6 +29,7 @@ Se référer à la doc dans: [docs/dags.md](../../../docs/dags.md#structure-des-
 ## Récupération des jeux de données
 Le procédé d'extraction et d'intégration de la donnée est indiqué dans la base de donnée. 
 Les credentials nous donne accès à cette base de données. Ils sont situés dans le fichier `.env` dans les sous-dossier propres à chaque projet (dags/projet1/.env). La classe PgAdapter() elle, permet de se déplacer, lire et modifier la donnée dans la base.
+Exemple: [consommation_batiment](../../../dags/immobilier/consommation_batiment)
 
 Les informations nécessaires sont dans la table `dim_dataset_location` du schéma `conf_projet` de la base `data_store`. Par exemple un projet sur l'immobilier, base(data_store)/schema(conf_projet)/table(dim_dataset_location).
 
