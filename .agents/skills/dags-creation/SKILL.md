@@ -37,12 +37,17 @@ Dans cette table, les informations importantes sont :
 - la colonne dataset. 
 - la colonne stage. L'étape ( Source, Temporaire, Destination)
 - la colonne type_location. Détail de l'emplacement (S3, Grist, BDD...)
-- la colonne conn_idd. L'identifiant de connexion de l'emplacement
+- la colonne localisation. Contient le chemin exact pour accéder aux données.
 
 Si un des emplacements est Grist, la classe suiante `GristClient` [grist/endpoits.py](../../../modules/infra/grist/client.py) nous permet de nous déplacer et d'effectuer des opérations sur Grist via API. 
 Le fichier suivant, nous donne toutes les classes utiles afin de se déplacer, faire des opérations dans l'API: [grist/endpoits.py](../../../modules/infra/grist/endpoints.py).
-  - `grist_host`: le login pour pouvoir se connecter à l'API
-  - `api_token`: la clé qui donne accès à l'API de Grist
+``` python
+  grist_client = GristClient(
+        http_client=request_client, #requete http
+        grist_host=grist_host, # le host
+        api_token=Variable.get(key=api_token_key), #clé API
+    ) 
+```
 
     
 ## Normalisation des données
@@ -59,8 +64,6 @@ Pour ce faire, il faut:
   - `operatadd_metadataion`: la fonction de processing
   - `add_metadata`: par défaut "True"
   - `use_input_results_as_operation_args`: par défaut "True
-
-
 
 ## Sauvegarde et supression temporaire
 Avant de sauvegarder les données brutes en base de données, les données sont stockées temporairement tant que toutes les étapes de traitement ne sont pas finalisées.
