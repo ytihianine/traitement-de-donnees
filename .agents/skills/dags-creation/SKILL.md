@@ -52,9 +52,11 @@ Maintenant, les chemins de récupération de la donnée source, de stockage temp
     ```
     
 ## Normalisation des données
-### TO DO
-- récupération & analyse des fichiers
-- fonctions de processing/normal
+Cette étape consiste à exécuter des fonctions de processing générales qui vont pouvoir s'appliquer à tous type de projets (typage des données, traitement des variables adapté selon le type...) afin d'avoir des données légerement traités prêtes à être sauvegarder en base de données.
+Pour ce faire, il faut:
+- Analyser les fichiers récupérés sur Grist
+- Appliquer les fonctions de normalisation et de traitement
+- 
 - définitions des tables pour la base de donnée
 
 ## Sauvegarde et supression temporaire
@@ -106,3 +108,5 @@ Vérifications obligatoires:
   ```python
   update_project_snapshot_status()
   ```
+
+## Exemple de dag
