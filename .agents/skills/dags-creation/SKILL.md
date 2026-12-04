@@ -23,47 +23,34 @@ L'architecture du projet doit être construit de la sorte: [architecture](../../
 
 ## Définition du dag
 Propre à chaque projet.
-Se référer à la doc dans [docs/dags.md](../../../docs/dags.md#structure-des-paramètres)
+Se référer à la doc dans: [docs/dags.md](../../../docs/dags.md#structure-des-paramètres)
 
 
 ## Récupération des jeux de données
-L'emplacement des jeux de données est disponibe sur Grist. Il nous indique où se trouve et où stocker les données sources, temporaires et définitives. 
-# TO DO
-- chemins d'accès des datasets dans la base de données
-- les credentials
-Si la source est S3:
+Le procédé d'extraction et d'intégration de la donnée est disponibe sur Grist.Nous pourrons donc savoir où se trouve et où stocker les données sources, temporaires et définitives.
 
-```python
-def looking_for_files(
-    nom_projet: str,
-    dataset_context_repo: DatasetContextRepository = DEFAULT_DATASET_CONTEXT_REPO,
-    s3_conn_id: str = DEFAULT_S3_CONN_ID,
-    s3_bucket: str = DEFAULT_S3_BUCKET,
-) -> PokeReturnValue:
-    logging.info(msg=f"Sensor config: mode=reschedule, poke_interval=30, timeout={13 * 60}")
+Voici les credentials nécessaires afin d'accéder à Grist par API. 
+  - `grist_host`: le login pour pouvoir se connecter à l'API
+  - `api_token_key`: clé qui donne accès à l'API de Grist
+  - `dag_repo`: indique le dossier recherché
+  - `datasetcontext_repo`: indique le projet en base de données
 
-    fs_hook = S3Hook(aws_conn_id=s3_conn_id)
-    file_keys = dataset_context_repo.list_source_file_location(nom_projet=PROJECT_NAME)
+Maintenant, les chemins de récupération de la donnée source, de stockage temporaire et final sont connus.
+  - Si la source est S3:
+    ```python
+    looking_for_files(nom_projet=definition.nom_projet)
+    ```
+    Pour pouvoir accéder à S3 et récupérer les jeux de données, ces paramètres sont requis.
+      - `nom_projet`: le nom du prjet
+      - `dataset_context_repo`: les paramètres afin de trouver l'emplacement du projet dans S3
+      - `s3_conn_id`: Identifiant de connexion à S3
+      - `s3_bucket`: nom de l'emplacement de stockage
 
-    missing_keys = [
-        key
-        for key in file_keys
-        if not fs_hook.check_for_key(
-            key=key,
-            bucket_name=s3_bucket,
-        )
-    ]
-
-    logging.info(msg=f"Missing S3 keys: {missing_keys}")
-
-    return PokeReturnValue(is_done=not missing_keys)
-```
-
-Si la source est Grist alors,
-```python
-download_grist_doc_to_s3(dataset_name=GRIST_DATASET_NAME)
-```
-
+  - Si la source est Grist, il faut copier les données dans S3.
+    ```python
+    download_grist_doc_to_s3(dataset_name=GRIST_DATASET_NAME)
+    ```
+    
 ## Normalisation des données
 ### TO DO
 - récupération & analyse des fichiers
@@ -88,7 +75,7 @@ delete_tmp_tables(execution_options=execution_options)
 ## Créations de modèles DBT
 Les modèles DBT vont servir d'outils de traitement de données. Pour chaque modifications voulues, nous allons garder la donnée semi-brute (qui a été légerement traitée) afin de créer de nouvelles tables. 
 
-La structure suivante est attendue. Se référer à [docs/convention.md](../../../docs/convention.md#modèles-dbt)
+La structure suivante est attendue. 
 ```
 ├── models: dossier avec les modèles
 |   ├── models_theme1: dossier avec un thème métier
@@ -98,6 +85,7 @@ La structure suivante est attendue. Se référer à [docs/convention.md](../../.
 |   └── sources.yml: tables SQL sources
 └── dbt_project.yml: configuration des modèles
 ```
+Se référer à [docs/convention.md](../../../docs/convention.md#modèles-dbt) pour la conception des modèles.
 
 ## Vérifications
 
