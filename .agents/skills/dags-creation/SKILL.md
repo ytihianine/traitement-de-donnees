@@ -27,16 +27,16 @@ Se référer à la doc dans: [docs/dags.md](../../../docs/dags.md#structure-des-
 
 
 ## Récupération des jeux de données
-Le procédé d'extraction et d'intégration de la donnée est disponibe sur Grist.Nous pourrons donc savoir où se trouve et où stocker les données sources, temporaires et définitives.
+Le procédé d'extraction et d'intégration de la donnée est disponibe sur Grist. Grâce à Grist, nous pouvons savoir où se trouve et où stocker les données sources, temporaires et définitives.
 
 Voici les credentials nécessaires afin d'accéder à Grist par API. 
   - `grist_host`: le login pour pouvoir se connecter à l'API
-  - `api_token_key`: clé qui donne accès à l'API de Grist
+  - `api_token_key`: la clé qui donne accès à l'API de Grist
   - `dag_repo`: indique le dossier recherché
   - `datasetcontext_repo`: indique le projet en base de données
 
 Maintenant, les chemins de récupération de la donnée source, de stockage temporaire et final sont connus.
-  - Si la source est S3:
+  - Si la source est S3 la fonction suivante est éxécuté.
     ```python
     looking_for_files(nom_projet=definition.nom_projet)
     ```
@@ -52,7 +52,7 @@ Maintenant, les chemins de récupération de la donnée source, de stockage temp
     ```
     
 ## Normalisation des données
-Cette étape consiste à exécuter des fonctions de processing générales qui vont pouvoir s'appliquer à tous type de projets (typage des données, traitement des variables adapté selon le type...) afin d'avoir des données légerement traités prêtes à être sauvegarder en base de données.
+Cette étape consiste à exécuter des fonctions de processing générales qui vont pouvoir s'appliquer à tous type de projets (typage des données, traitement des variables adapté selon le type...) afin d'avoir des données légerement traitées prêtes à être sauvegarder en base de données.
 Pour ce faire, il faut:
 - Analyser les fichiers récupérés sur Grist
 - Appliquer les fonctions de normalisation et de traitement
@@ -71,17 +71,6 @@ Pour ce faire, il faut:
 ## Sauvegarde et supression temporaire
 Avant de sauvegarder les données brutes en base de données, les données sont stockées temporairement tant que toutes les étapes de traitement ne sont pas finalisées.
 
-### A laisser dans l'exemple final
-
-```python
-create_tmp_tables(execution_options=execution_options, reset_id_seq=False)
-```
-```python
-copy_tmp_table_to_real_table(execution_options=execution_options)
-```
-```python
-delete_tmp_tables(execution_options=execution_options)
-```
 
 ## Créations de modèles DBT
 Les modèles DBT vont servir d'outils de traitement de données. Pour chaque modifications voulues, nous allons garder la donnée semi-brute (qui a été légerement traitée) afin de créer de nouvelles tables. 
