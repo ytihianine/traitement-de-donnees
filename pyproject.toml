@@ -97,7 +97,7 @@ src = [
 
 
 [tool.ruff.lint]
-
+allowed-confusables = ["’"]
 select = [
     "E",
     "W",
