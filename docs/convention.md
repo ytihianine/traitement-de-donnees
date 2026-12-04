@@ -88,12 +88,21 @@ En complément, si une même information est présente dans plusieurs tables, il
 ### Modèles DBT
 
 - dbt_project.yml:
-  
   Chaque projet doit avoir un nom.
   `name: PROJECT_NAME`
+  
   Ensuite, on indique où trouver les modèles.
-  `models:`
-- 
+  `models: PROJECT_NAME: MODEL_THEME`
+
+- models/sources.yml:
+  Ce fichier va venir lister toutes les tables qui pourront par la suite être utilisées lors de la création des modèles DBT.
+  `sources: - name: PROJECT_NAME schema: SCHEMA_NAME tables: ALL_TABLES`
+
+- models/theme/file.sql:
+  Les modèles sont classés selon leurs besoins métiers.
+  Ils contiennent une requête SQL classique en utilisant lors de l'étape SELECT:
+  - la fonction `ref` pour faire référence à un modèle DBT
+  - la fonction `source` pour faire référence à pour faire référence à une table déclarée dans le fichier sources.yml
 
 ## Grist
 Ces conventions visent à faciliter le traitement des données issues de Grist.

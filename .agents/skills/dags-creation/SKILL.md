@@ -88,12 +88,12 @@ delete_tmp_tables(execution_options=execution_options)
 ## Créations de modèles DBT
 Les modèles DBT vont servir d'outils de traitement de données. Pour chaque modifications voulues, nous allons garder la donnée semi-brute (qui a été légerement traitée) afin de créer de nouvelles tables. 
 
-La structure suivante est attendue.
+La structure suivante est attendue. Se référer à [docs/convention.md](../../../docs/convention.md#modèles-dbt)
 ```
 ├── models: dossier avec les modèles
-|   ├── theme1: dossier avec un thème métier
+|   ├── models_theme1: dossier avec un thème métier
 |   |    └── model.sql: modèle DBT répondant à un besoin du thème 1
-|   ├── theme2: dossier avec un autre thème métier
+|   ├── models_theme2: dossier avec un autre thème métier
 |   |    └── model.sql: modèle DBT répondant à un besoin du thème 2
 |   └── sources.yml: tables SQL sources
 └── dbt_project.yml: configuration des modèles
