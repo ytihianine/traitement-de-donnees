@@ -56,8 +56,17 @@ Cette étape consiste à exécuter des fonctions de processing générales qui v
 Pour ce faire, il faut:
 - Analyser les fichiers récupérés sur Grist
 - Appliquer les fonctions de normalisation et de traitement
-- 
-- définitions des tables pour la base de donnée
+- Définir les tables pour la base de donnée
+
+### Les fonctions de processing
+  Pour chaque tâche, est associé une fonction de processing. La tâche est composé de 2 paramètres, une liste de toutes les tables présentes dans la base de donné ainsi que d'un object de type PipelineDescriptor. Cet object possède ces arguments:
+  - `input_datasets`: Un dataset parmi ceux déclaré dans `execution_options`. 
+  - `output_dataset`: Le dataset résultant de l'opération de traitement
+  - `operatadd_metadataion`: la fonction de processing
+  - `add_metadata`: par défaut "True"
+  - `use_input_results_as_operation_args`: par défaut "True
+
+
 
 ## Sauvegarde et supression temporaire
 Avant de sauvegarder les données brutes en base de données, les données sont stockées temporairement tant que toutes les étapes de traitement ne sont pas finalisées.
@@ -110,3 +119,4 @@ Vérifications obligatoires:
   ```
 
 ## Exemple de dag
+Un exemple de création de dag est displonible ici [docs/dags](../../../docs/dags.md#exemple-complet-de-dag)
