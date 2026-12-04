@@ -27,29 +27,23 @@ Se référer à la doc dans: [docs/dags.md](../../../docs/dags.md#structure-des-
 
 
 ## Récupération des jeux de données
-Le procédé d'extraction et d'intégration de la donnée est disponibe sur Grist. Grâce à Grist, nous pouvons savoir où se trouve et où stocker les données sources, temporaires et définitives.
+Le procédé d'extraction et d'intégration de la donnée est indiqué dans la base de donnée. 
+Les credentials nous donne accès à cette base de données. Ils sont situés dans le fichier `.env` dans les sous-dossier propres à chaque projet (dags/projet1/.env). La classe PgAdapter() elle, permet de se déplacer, lire et modifier la donnée dans la base.
 
-Voici les credentials nécessaires afin d'accéder à Grist par API. 
+Les informations nécessaires sont dans la table `dim_dataset_location` du schéma `conf_projet` de la base `data_store`. Par exemple un projet sur l'immobilier, base(data_store)/schema(conf_projet)/table(dim_dataset_location).
+
+Dans cette table, les informations importantes sont :
+- la colonne projet. Contient l'intitulé du projet. Utilisé pour requêter afin de trouver le projet souhaité
+- la colonne dataset. 
+- la colonne stage. L'étape ( Source, Temporaire, Destination)
+- la colonne type_location. Détail de l'emplacement (S3, Grist, BDD...)
+- la colonne conn_idd. L'identifiant de connexion de l'emplacement
+
+Si un des emplacements est Grist, la classe suiante `GristClient` [grist/endpoits.py](../../../modules/infra/grist/client.py) nous permet de nous déplacer et d'effectuer des opérations sur Grist via API. 
+Le fichier suivant, nous donne toutes les classes utiles afin de se déplacer, faire des opérations dans l'API: [grist/endpoits.py](../../../modules/infra/grist/endpoints.py).
   - `grist_host`: le login pour pouvoir se connecter à l'API
-  - `api_token_key`: la clé qui donne accès à l'API de Grist
-  - `dag_repo`: indique le dossier recherché
-  - `datasetcontext_repo`: indique le projet en base de données
+  - `api_token`: la clé qui donne accès à l'API de Grist
 
-Maintenant, les chemins de récupération de la donnée source, de stockage temporaire et final sont connus.
-  - Si la source est S3 la fonction suivante est éxécuté.
-    ```python
-    looking_for_files(nom_projet=definition.nom_projet)
-    ```
-    Pour pouvoir accéder à S3 et récupérer les jeux de données, ces paramètres sont requis.
-      - `nom_projet`: le nom du prjet
-      - `dataset_context_repo`: les paramètres afin de trouver l'emplacement du projet dans S3
-      - `s3_conn_id`: Identifiant de connexion à S3
-      - `s3_bucket`: nom de l'emplacement de stockage
-
-  - Si la source est Grist, il faut copier les données dans S3.
-    ```python
-    download_grist_doc_to_s3(dataset_name=GRIST_DATASET_NAME)
-    ```
     
 ## Normalisation des données
 Cette étape consiste à exécuter des fonctions de processing générales qui vont pouvoir s'appliquer à tous type de projets (typage des données, traitement des variables adapté selon le type...) afin d'avoir des données légerement traitées prêtes à être sauvegarder en base de données.
