@@ -3,28 +3,11 @@ sources:
     schema: "{{ target.schema }}"
     tables:
       # OAD
-      - name: bien
-      - name: bien_gestionnaire
-      - name: bien_occupant
-      - name: bien_strategie
-      - name: bien_deet_energie_ges
-      - name: bien_proprietaire
-      - name: bien_reglementation
-      - name: bien_typologie
-      - name: gestionnaire
-      - name: ref_typologie
-      - name: bien_bail
-      - name: bien_note
-      - name: bien_etat_de_sante
-      - name: bien_accessibilite_detail
-      - name: bien_localisation
+      - name: oad_carac
+      - name: oad_indic
       # Consommation
-      - name: conso_mensuelle
-      - name: bien_information_complementaire
-      - name: conso_annuelle_unpivot
-      - name: facture_annuelle_unpivot
-      - name: facture_annuelle_unpivot_comparaison
-      - name: conso_annuelle_unpivot_comparaison
+      - name: consommation_mensualisses
+      - name: informations_sur_les_batiments
       # Réseau Franche Chaleur Urbaine (FCU)
       - name: bien_eligibilite_fcu
       # Géorisque

@@ -5,9 +5,7 @@ from dags.immobilier.consommation_batiment.config import (
     nom_projet_osfi,
 )
 from dags.immobilier.consommation_batiment.tasks import (
-    additionnal_files,
-    convert_file_to_parquet,
-    source_files,
+    source_osfi,
 )
 from dags.immobilier.oad.config import nom_projet_oad
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
@@ -26,7 +24,7 @@ create_etl_dag(
     ),
     execution_options=execution_options,
     source=EtlSource.S3_FILES,
-    processing_tasks=[convert_file_to_parquet, source_files, additionnal_files],
+    processing_tasks=[source_osfi],
     nom_projet_parent=nom_projet_oad,
     refresh_materialized_views=True,
     dbt_project_subpath=config_projet_subpath,

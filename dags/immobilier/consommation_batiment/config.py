@@ -7,8 +7,6 @@ config_projet_subpath = Path("dags/immobilier/consommation_batiment")
 nom_projet_osfi = "Consommation des bâtiments"
 
 execution_options = {
-    "conso_mens_source": ExecutionOptions(),
-    "conso_avant_2019": ExecutionOptions(),
-    "conso_statut_fluide_global": ExecutionOptions(),
-    "bien_info_complementaire": ExecutionOptions(read_options={"sheet_name": 0}),
+    "consommations_mensualisees": ExecutionOptions(),
+    "informations_sur_les_batiments": ExecutionOptions(read_options={"sheet_name": 0}),
 }
