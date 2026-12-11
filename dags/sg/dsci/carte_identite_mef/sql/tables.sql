@@ -170,6 +170,17 @@ CREATE TABLE IF NOT EXISTS dsci.engagement_agent (
     valeur FLOAT
 );
 
+
+DROP TABLE IF EXISTS dsci.election_taux_participation;
+CREATE TABLE IF NOT EXISTS dsci.election_taux_participation (
+    id SERIAL PRIMARY KEY,
+	secteur text,
+	annee int,
+	taux_participation FLOAT,
+	tri int
+);
+
+
 DROP TABLE IF EXISTS dsci.election_resultat;
 CREATE TABLE IF NOT EXISTS dsci.election_resultat (
     id SERIAL PRIMARY KEY,

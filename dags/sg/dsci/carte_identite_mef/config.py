@@ -8,6 +8,7 @@ execution_options = {
     "db_plafond_etpt": ExecutionOptions(is_partitioned=False, load_strategy=LoadStrategy.FULL_LOAD),
     "effectif_departements": ExecutionOptions(is_partitioned=False, load_strategy=LoadStrategy.FULL_LOAD),
     "effectif_direction": ExecutionOptions(is_partitioned=False, load_strategy=LoadStrategy.FULL_LOAD),
+    "effectif_direction_perimetre": ExecutionOptions(is_partitioned=False, load_strategy=LoadStrategy.FULL_LOAD),
     "effectif_perimetre": ExecutionOptions(is_partitioned=False, load_strategy=LoadStrategy.FULL_LOAD),
     "election_resultat": ExecutionOptions(is_partitioned=False, load_strategy=LoadStrategy.FULL_LOAD),
     "engagement_agent": ExecutionOptions(is_partitioned=False, load_strategy=LoadStrategy.FULL_LOAD),
