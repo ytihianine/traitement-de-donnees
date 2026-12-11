@@ -18,6 +18,7 @@ def _grist_pipeline(dataset_name: str, custom_fn, **grist_kwargs) -> PipelineDes
             custom_fn=custom_fn,
             **grist_kwargs,
         ),
+        add_metadata=False,
     )
 
 
