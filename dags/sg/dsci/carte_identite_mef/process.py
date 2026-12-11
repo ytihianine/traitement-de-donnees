@@ -66,6 +66,11 @@ def process_effectif_direction(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def process_effectif_direction_perimetre(df: pd.DataFrame) -> pd.DataFrame:
+    logging.info(NO_PROCESS_MSG)
+    return df
+
+
 # Traitement spécifique pour Effectifs_par_perimetre
 def process_effectif_perimetre(df: pd.DataFrame) -> pd.DataFrame:
     logging.info(NO_PROCESS_MSG)

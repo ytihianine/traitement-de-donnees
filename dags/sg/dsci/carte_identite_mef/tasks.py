@@ -44,6 +44,14 @@ def effectif():
         ),
         execution_options=config.execution_options,
     )
+    effectif_direction_perimetre = create_task(
+        pipeline=_grist_pipeline(
+            "effectif_direction_perimetre",
+            process.process_effectif_direction_perimetre,
+            cols_mapping={"nombre_d_agent": "nombre_agents"},
+        ),
+        execution_options=config.execution_options,
+    )
     effectif_perimetre = create_task(
         pipeline=_grist_pipeline("effectif_perimetre", process.process_effectif_perimetre),
         execution_options=config.execution_options,
@@ -72,6 +80,7 @@ def effectif():
             teletravail_frequence(),
             teletravail_opinion(),
             effectif_direction(),
+            effectif_direction_perimetre(),
             effectif_perimetre(),
             effectif_departements(),
             masse_salariale(),
