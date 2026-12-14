@@ -142,20 +142,7 @@ def process_taux_participation(df: pd.DataFrame) -> pd.DataFrame:
     # Supprimer les colonnes
     df = df.drop(columns=["id"])
 
-    # Unpivoter les colonnes d'années
-    df_unpivoted = df.melt(
-        id_vars=["secteur", "tri"],  # Colonnes à conserver telles quelles
-        var_name="annee",  # Nom de la nouvelle colonne pour les années
-        value_name="taux_participation",  # Nom de la nouvelle colonne pour les valeurs
-    )
-
-    # Filtrer les lignes où 'valeur' est NaN
-    df_unpivoted = df_unpivoted.dropna(subset=["annee", "taux_participation"])
-
-    # Ajouter un id
-    df_unpivoted["annee"] = df_unpivoted["annee"].str.replace("c", "", regex=False)
-    df_unpivoted["id"] = df_unpivoted.sort_values(by=["annee", "tri"]).reset_index(drop=True).index
-    return df_unpivoted
+    return df
 
 
 # Fonction pour plafond_etpt
