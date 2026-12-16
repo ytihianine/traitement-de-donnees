@@ -6,8 +6,8 @@ from dags.sg.srh.mentorat_merci.enums import ChoixDirection
 
 correspondance_objectifs = {
     "Transmettre ma culture administrative et ministérielle": "Améliorer ma culture administrative et ministérielle",
-    "Accompagner le mentoré dans la préparation des examens et concours": "Préparer un concours ou un examen professionnel",
-    "Transmettre mes compétences professionnelles, notamment d’un point de vue managérial": "Obtenir un accompagnement dans la montée en compétences d’un point de vue managérial",  # noqa
+    "Accompagner mon mentoré dans la préparation d’examens ou de concours": "Préparer un concours ou un examen professionnel",
+    "Transmettre mes compétences professionnelles, notamment managériales": "Obtenir un accompagnement dans la montée en compétences d’un point de vue managérial",
     "Développer mon réseau professionnel": "Développer mon réseau professionnel",
     "Partager mes compétences numériques": "Partager mes compétences numériques",
 }
@@ -20,19 +20,14 @@ critere_categorie = {
 }
 
 
-def clean_data(df: pd.DataFrame) -> pd.DataFrame:
-    df["27. Q9_Direction_Mentor"] = df["27. Q9_Direction_Mentor"].fillna("Pas de préférence")
-    return df
-
-
 def verifier_categorie_compatible(mentor: pd.Series, mentore: pd.Series) -> tuple[bool, str]:
     """
     Critère éliminatoire : Catégorie
     Vérifie si le mentor est dans la liste des catégories compatibles pour le mentoré
     Retourne (compatible, message)
     """
-    cat_mentor = str(mentor["5. E_CATEGORIE"]).strip()
-    cat_mentore = str(mentore["5. E_CATEGORIE"]).strip()
+    cat_mentor = str(mentor["E_CATEGORIE"]).strip()
+    cat_mentore = str(mentore["E_CATEGORIE"]).strip()
 
     # Vérifier si les catégories sont valides
     if cat_mentore not in critere_categorie:
@@ -55,8 +50,8 @@ def calculer_score_categorie(mentor: pd.Series, mentore: pd.Series) -> tuple[int
     Critère 1: Catégorie (1000 points)
     Vérifie si le mentor est dans la liste des catégories compatibles pour le mentoré
     """
-    cat_mentor = str(mentor["5. E_CATEGORIE"]).strip()
-    cat_mentore = str(mentore["5. E_CATEGORIE"]).strip()
+    cat_mentor = str(mentor["E_CATEGORIE"]).strip()
+    cat_mentore = str(mentore["E_CATEGORIE"]).strip()
 
     # Vérifier si les catégories sont valides
     if cat_mentore not in critere_categorie:
@@ -85,7 +80,7 @@ def extraire_objectifs(row: pd.Series, column: str) -> list[str]:
             obj = obj.split(sep=";")
             objectifs.extend(obj)
 
-    # print(objectifs)
+    print(objectifs)
     return objectifs
 
 
@@ -94,8 +89,8 @@ def calculer_score_objectifs(mentor: pd.Series, mentore: pd.Series) -> tuple[int
     Critère 2: Objectifs (935 points par objectif correspondant)
     Le 1er objectif du mentor doit correspondre au 1er du mentoré, etc.
     """
-    obj_mentor = extraire_objectifs(row=mentor, column="28. Q3_Objectif_Mentor")
-    obj_mentore = extraire_objectifs(row=mentore, column="25. Q8_Objectifs_Mentore")
+    obj_mentor = extraire_objectifs(row=mentor, column="Q3_Objectif_Mentor")
+    obj_mentore = extraire_objectifs(row=mentore, column="Q9_Objectifs_Mentore")
 
     points_par_objectif = [500, 250, 125, 50, 10]
     correspondance = 0
@@ -119,36 +114,78 @@ def calculer_score_objectifs(mentor: pd.Series, mentore: pd.Series) -> tuple[int
 
 def calculer_score_direction(mentor: pd.Series, mentore: pd.Series) -> tuple[int, str]:
     """
-    Critère 3: Direction (200 points)
-    Vérifie la préférence du mentor concernant la direction
+    Critère 3 : Direction (200 points)
+
+    Vérifie la compatibilité des préférences directionnelles
+    du mentor et du mentoré.
+
+    Les deux préférences doivent être satisfaites pour obtenir les points.
+
+    SANS_PREF : accepte toutes les directions.
+    MEME_DIR : souhaite une personne de la même direction.
+    AUTRE_DIR : souhaite une personne d'une autre direction.
     """
-    dir_mentor = str(mentor["6. F_DIRECTION"]).strip()
-    dir_mentore = str(mentore["6. F_DIRECTION"]).strip()
-    pref_dir = str(mentor.get(key="27. Q9_Direction_Mentor", default="")).strip()
 
-    # Si pas de données, score nul
+    dir_mentor = str(mentor["F_DIRECTION"]).strip()
+    dir_mentore = str(mentore["F_DIRECTION"]).strip()
+
+    pref_mentor = str(mentor.get(key="Q5_choix", default=ChoixDirection.SANS_PREF.value)).strip()
+
+    pref_mentore = str(mentore.get(key="Q11_choix", default=ChoixDirection.SANS_PREF.value)).strip()
+
+    # Vérification des directions
     if not dir_mentor or not dir_mentore or dir_mentor == "nan" or dir_mentore == "nan":
-        return 0, "Direction: données manquantes"
+        return 0, "Direction : données manquantes"
 
-    # Pas de préférence = score automatique
-    if pref_dir == ChoixDirection.SANS_PREF.value:
-        return 200, "✓ Direction: pas de préférence"
+    # Vérification des préférences
+    preferences_valides = {
+        ChoixDirection.SANS_PREF.value,
+        ChoixDirection.MEME_DIR.value,
+        ChoixDirection.AUTRE_DIR.value,
+    }
 
-    # Même direction
-    if pref_dir == ChoixDirection.MEME_DIR.value:
-        if dir_mentor == dir_mentore:
-            return 200, f"✓ Direction: même direction ({dir_mentor})"
-        else:
-            return 0, f"✗ Direction: {dir_mentor} ≠ {dir_mentore}"
+    if pref_mentor not in preferences_valides:
+        return 0, f"Direction : préférence mentor '{pref_mentor}' non reconnue"
 
-    # Autre direction
-    if pref_dir == ChoixDirection.AUTRE_DIR.value:
-        if dir_mentor != dir_mentore:
-            return 200, "✓ Direction: directions différentes"
-        else:
-            return 0, "✗ Direction: même direction non souhaitée"
+    if pref_mentore not in preferences_valides:
+        return 0, f"Direction : préférence mentoré '{pref_mentore}' non reconnue"
 
-    return 0, f"Direction: préférence '{pref_dir}' non reconnue"
+    meme_direction = dir_mentor == dir_mentore
+
+    # Vérification de la préférence du mentor
+    mentor_compatible = (
+        pref_mentor == ChoixDirection.SANS_PREF.value
+        or (pref_mentor == ChoixDirection.MEME_DIR.value and meme_direction)
+        or (pref_mentor == ChoixDirection.AUTRE_DIR.value and not meme_direction)
+    )
+
+    # Vérification de la préférence du mentoré
+    mentore_compatible = (
+        pref_mentore == ChoixDirection.SANS_PREF.value
+        or (pref_mentore == ChoixDirection.MEME_DIR.value and meme_direction)
+        or (pref_mentore == ChoixDirection.AUTRE_DIR.value and not meme_direction)
+    )
+
+    if mentor_compatible and mentore_compatible:
+        return 200, (
+            f"✓ Direction : préférences compatibles "
+            f"(Mentor : {pref_mentor} ; Mentoré : {pref_mentore}) "
+            f"- {'même direction' if meme_direction else 'directions différentes'}"
+        )
+
+    incompatibilites = []
+
+    if not mentor_compatible:
+        incompatibilites.append(f"mentor ({pref_mentor})")
+
+    if not mentore_compatible:
+        incompatibilites.append(f"mentoré ({pref_mentore})")
+
+    return 0, (
+        f"✗ Direction : préférence(s) non satisfaite(s) : "
+        f"{', '.join(incompatibilites)} "
+        f"({'même direction' if meme_direction else 'directions différentes'})"
+    )
 
 
 def calculer_score_geographie(mentor: pd.Series, mentore: pd.Series) -> tuple[int, str]:
@@ -156,8 +193,8 @@ def calculer_score_geographie(mentor: pd.Series, mentore: pd.Series) -> tuple[in
     Critère 4: Géographie (100 points)
     Même département
     """
-    dept_mentor = str(mentor["15. H2_Departement"]).strip()
-    dept_mentore = str(mentore["15. H2_Departement"]).strip()
+    dept_mentor = str(mentor["H2_Departement"]).strip()
+    dept_mentore = str(mentore["H2_Departement"]).strip()
 
     if dept_mentor and dept_mentore and dept_mentor != "nan" and dept_mentore != "nan":
         if dept_mentor == dept_mentore:

@@ -16,8 +16,12 @@ def trouver_meilleurs_binomes(df: pd.DataFrame) -> Mapping[str, pd.DataFrame]:
     Trouve les meilleurs binômes en utilisant un algorithme glouton
     SEULS les binômes avec catégorie compatible sont évalués
     """
-    df_mentors = pd.DataFrame(data=df[df["19. QA_STATUT"] == "Mentor"].copy())
-    df_mentores = pd.DataFrame(data=df[df["19. QA_STATUT"] == "Mentoré"].copy())
+    df_mentors = pd.DataFrame(data=df[df["QA_STATUT"] == "Mentor"].copy())
+    df_mentores = pd.DataFrame(data=df[df["QA_STATUT"] == "Mentoré"].copy())
+
+    # Filtrer les candidats qui ne respectent pas les critères d'anciennetés
+    df_mentors = df_mentors.loc[df_mentors["Q1_XP"] != "Non"]
+    df_mentores = df_mentores.loc[df_mentores["Q7_Anciennete"] != "Non"]
 
     resultats = []
     mentores_disponibles = set(df_mentores.index)
@@ -46,8 +50,8 @@ def trouver_meilleurs_binomes(df: pd.DataFrame) -> Mapping[str, pd.DataFrame]:
                 {
                     "idx_mentor": idx_mentor,
                     "idx_mentore": idx_mentore,
-                    "mentor_nom": f"{mentor['2. B_PRENOM']} {mentor['1. A_NOM']}",
-                    "mentore_nom": f"{mentore['2. B_PRENOM']} {mentore['1. A_NOM']}",
+                    "mentor_nom": f"{mentor['B_PRENOM']} {mentor['A_NOM']}",
+                    "mentore_nom": f"{mentore['B_PRENOM']} {mentore['A_NOM']}",
                     **score_info,
                 }
             )
@@ -73,13 +77,13 @@ def trouver_meilleurs_binomes(df: pd.DataFrame) -> Mapping[str, pd.DataFrame]:
 
     # Ajouter les non-appariés
     cols_to_keep = [
-        "2. B_PRENOM",
-        "1. A_NOM",
-        "5. E_CATEGORIE",
-        "6. F_DIRECTION",
-        "15. H2_Departement",
-        "27. Q9_Direction_Mentor",
-        "28. Q3_Objectif_Mentor",
+        "B_PRENOM",
+        "A_NOM",
+        "E_CATEGORIE",
+        "F_DIRECTION",
+        "H2_Departement",
+        "F_DIRECTION",
+        "Q3_Objectif_Mentor",
     ]
     df_mentores_non_apparies = pd.DataFrame(data=df_mentores.loc[list(mentores_disponibles)][cols_to_keep])
     df_mentors_non_apparies = pd.DataFrame(data=df_mentors.loc[list(mentors_disponibles)][cols_to_keep])
