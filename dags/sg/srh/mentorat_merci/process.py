@@ -3,6 +3,7 @@ from typing import Any
 
 import pandas as pd
 from dags.sg.srh.mentorat_merci.enums import ChoixDirection
+from modules.constants import NO_PROCESS_MSG
 
 correspondance_objectifs = {
     "Transmettre ma culture administrative et ministérielle": "Améliorer ma culture administrative et ministérielle",
@@ -18,6 +19,11 @@ critere_categorie = {
     "B": ["A", "B"],
     "C": ["B", "C"],
 }
+
+
+def clean_data(df: pd.DataFrame) -> pd.DataFrame:
+    print(NO_PROCESS_MSG)
+    return df
 
 
 def verifier_categorie_compatible(mentor: pd.Series, mentore: pd.Series) -> tuple[bool, str]:
