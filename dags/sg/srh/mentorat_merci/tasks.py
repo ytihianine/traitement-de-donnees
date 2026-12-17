@@ -8,6 +8,7 @@ agent_inscrit = create_task(
         input_datasets=(Dataset("agent_inscrit"),),
         output_dataset=Dataset("agent_inscrit"),
         operation=process.clean_data,
+        add_metadata=False,
     ),
     execution_options=config.execution_options,
 )
@@ -17,6 +18,7 @@ generer_binomes = create_task(
         input_datasets=(Dataset("agent_inscrit"),),
         output_dataset=Dataset("generer_binomes"),
         operation=actions.action_generer_binomes_mentorat,
+        add_metadata=False,
     ),
     execution_options=config.execution_options,
 )
