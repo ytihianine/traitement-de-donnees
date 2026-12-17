@@ -55,6 +55,8 @@ def create_task(
             output_adapter_registry=output_adapter_registry,
             location_provider_factory=location_provider_factory,
         )
-        pipeline_runner.run(nom_projet=nom_projet, pipeline=pipeline, execution_options=execution_options)
+        pipeline_runner.run(
+            nom_projet=nom_projet, pipeline=pipeline, execution_options=execution_options, context=context
+        )
 
     return _task

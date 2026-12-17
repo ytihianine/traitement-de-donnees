@@ -1,7 +1,9 @@
 import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -139,7 +141,8 @@ class PipelineRunner:
         nom_projet: str,
         pipeline: PipelineDescriptor,
         execution_options: dict[str, ExecutionOptions],
-    ):
+        context: Mapping[str, Any],
+    ) -> None:
         # ===============================
         # Read data
         # ===============================
@@ -159,7 +162,10 @@ class PipelineRunner:
         # Execution operation data
         # ===============================
         logging.info(msg="Running pipeline operation function")
-        result = pipeline.operation(**input_data)
+        try:
+            result = pipeline.operation(**input_data)
+        except TypeError:
+            result = pipeline.operation(**input_data, **context)
 
         if result is None:
             logging.warning(msg="Pipeline operation returned None. Ending pipeline execution.")
