@@ -165,7 +165,7 @@ class PipelineRunner:
         try:
             result = pipeline.operation(**input_data)
         except TypeError:
-            result = pipeline.operation(**input_data, **context)
+            result = pipeline.operation(**input_data, context=context)
 
         if result is None:
             logging.warning(msg="Pipeline operation returned None. Ending pipeline execution.")
