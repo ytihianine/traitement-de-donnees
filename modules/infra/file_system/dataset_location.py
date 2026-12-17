@@ -100,7 +100,7 @@ class S3DatasetLocationProvider(DatasetLocationProvider):
             config=self.fs_config(location=location, conn_id=self.conn_id),
         )
         s3_handler.write(
-            file_path=parse_s3_key(location=location),
+            file_path=location,
             content=content,
         )
 
