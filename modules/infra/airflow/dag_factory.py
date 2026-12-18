@@ -16,12 +16,13 @@ from typing import Any
 
 from airflow.sdk import DAG
 from airflow.sdk.bases.operator import chain
+from dags.applications.s3_archivage.tasks import trigger_s3_archivage
 
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
 from modules.domain.pipeline.model import ExecutionOptions
 from modules.infra.airflow.common_tasks.dbt.tasks import dbt_build_models
 from modules.infra.airflow.common_tasks.grist import download_grist_doc_to_s3
-from modules.infra.airflow.common_tasks.s3 import copy_s3_files, del_s3_files, looking_for_files
+from modules.infra.airflow.common_tasks.s3 import looking_for_files
 from modules.infra.airflow.common_tasks.sql import (
     copy_tmp_table_to_real_table,
     create_projet_snapshot,
@@ -112,13 +113,17 @@ def create_etl_dag(
     nom_projet_parent: str | None = None,
     refresh_materialized_views: bool = False,
     final_tasks: Sequence[Stage] = (),
+    with_s3_archivage: bool = True,
 ) -> DAG:
     """Create a DAG running the standard ETL chain around the project's own processing steps.
 
     Chain: validate params -> fetch the source -> create the project snapshot -> create tmp tables
     -> `processing` -> ensure partitions -> copy tmp tables to prod -> refresh materialized views -> dbt build
-    -> mark the snapshot as done -> archive S3 files -> delete S3 source and tmp files -> delete tmp tables
-    -> `final_tasks`.
+    -> mark the snapshot as done -> trigger the dedicated S3 archive DAG -> delete tmp tables -> `final_tasks`.
+
+    The S3 archivage is delegated to the dedicated `s3_archivage` DAG, which archives
+    (`copy_s3_files`) then cleans (`del_s3_files`) the project's S3 files in order and is
+    awaited before the run ends. It is skipped when `with_s3_archivage` is not set.
 
     Partitions are only ensured when at least one dataset of `execution_options` is partitioned.
 
@@ -132,6 +137,8 @@ def create_etl_dag(
         nom_projet_parent: Project whose latest completed snapshot is the parent of this DAG's snapshot.
         refresh_materialized_views: Refresh the materialized views of the prod schema once the data is loaded.
         final_tasks: Stages run after the cleanup, e.g. to trigger the DAGs that depend on this one.
+        with_s3_archivage: Trigger the dedicated S3 archive DAG (archive + cleanup) at the end of the chain.
+            Set to False for a project that does not need an S3 archiving step.
 
     Returns:
         The DAG, registered in Airflow like a `@dag`-decorated one.
@@ -153,8 +160,7 @@ def create_etl_dag(
         *([refresh_views] if refresh_materialized_views else []),
         *([partial(dbt_build_models, project_dir_subpath=dbt_project_subpath)] if dbt_project_subpath else []),
         update_projet_snapshot_status,
-        copy_s3_files,
-        del_s3_files,
+        *([partial(trigger_s3_archivage, nom_projet=definition.nom_projet)] if with_s3_archivage else []),
         delete_tmp_tables,
         *final_tasks,
     ]

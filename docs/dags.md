@@ -474,14 +474,29 @@ create_etl_dag(
 8. `refresh_views`, si `refresh_materialized_views=True`
 9. `dbt_build_models`, si `dbt_project_subpath` est renseigné
 10. `update_projet_snapshot_status`
-11. `copy_s3_files`
-12. `del_s3_files`
-13. `delete_tmp_tables`
-14. Les étapes de `final_steps`, dans l'ordre (ex : déclencher les DAGs qui dépendent de celui-ci)
+11. `trigger_s3_archivage`, qui déclenche le DAG dédié `s3_archivage` et attend sa complétion ; absent si `with_s3_archivage=False`
+12. `delete_tmp_tables`
+13. Les étapes de `final_steps`, dans l'ordre (ex : déclencher les DAGs qui dépendent de celui-ci)
 
 Les tables dont le DDL n'a pas de `PARTITION BY` doivent être déclarées avec `ExecutionOptions(is_partitioned=False)`.
 
 Un DAG qui ne suit pas cette chaîne (stockage Iceberg, DAG d'actions...) est déclaré avec `create_dag`.
+
+### Archivage S3 par un DAG dédié
+
+L'archivage et le nettoyage des fichiers S3 ne sont plus exécutés en ligne dans le DAG ETL : ils
+sont délégués à un DAG d'action dédié **`s3_archivage`** (`dags/applications/s3_archivage/`), partagé
+entre tous les projets. En fin de chaîne ETL, la factory `create_etl_dag` déclenche ce DAG via un
+`TriggerDagRunOperator` en lui transmettant le nom du projet (`conf={"nom_projet": <projet>}`) et
+en **attendant sa complétion** (`wait_for_completion=True`), ce qui préserve l'ordonnancement actuel
+(archivage puis nettoyage, terminés avant la clôture du run).
+
+Le DAG `s3_archivage` enchaîne, dans l'ordre :
+1. `copy_s3_files` : archivage des fichiers temporaires vers leur destination finale ;
+2. `del_s3_files` : suppression des fichiers sources et temporaires correspondants.
+
+Il lit le projet depuis le `conf` du run (le paramètre statique ne sert que de secours). Un DAG ETL
+peut ne pas déclencher d'archivage en passant `with_s3_archivage=False` à `create_etl_dag`.
 
 ## Bonnes Pratiques
 

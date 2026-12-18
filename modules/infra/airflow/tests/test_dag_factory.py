@@ -175,14 +175,17 @@ def test_grist_etl_chain_with_every_option() -> None:
         "refresh_views",
         "build_dimension_models",
         "update_projet_snapshot_status",
-        "copy_s3_files",
-        "del_s3_files",
+        "trigger_s3_archivage",
         "delete_tmp_tables",
         "end_task",
     ]
     assert dag.get_task("download_grist_doc_to_s3").op_kwargs == {"dataset_name": "grist_doc"}  # type: ignore
     assert dag.get_task("create_projet_snapshot").op_kwargs == {"nom_projet_parent": "Projet parent"}  # type: ignore
     assert dag.get_task("build_dimension_models").op_kwargs == {"project_dir_subpath": Path("dags/projet_test")}  # type: ignore
+    trigger_task = dag.get_task("trigger_s3_archivage")
+    assert trigger_task.trigger_dag_id == "s3_archivage"  # type: ignore[attr-defined]
+    assert trigger_task.conf == {"nom_projet": "Projet test"}  # type: ignore[attr-defined]
+    assert trigger_task.wait_for_completion is True  # type: ignore[attr-defined]
     assert Path(dag.fileloc) == Path(__file__)
 
 
@@ -221,7 +224,34 @@ def test_etl_chain_without_source_step_or_optional_steps() -> None:
         "ensure_partition",
         "copy_tmp_table_to_real_table",
         "update_projet_snapshot_status",
-        "copy_s3_files",
-        "del_s3_files",
+        "trigger_s3_archivage",
         "delete_tmp_tables",
     ]
+
+
+def test_s3_archivage_trigger_is_optional() -> None:
+    with_archivage = create_etl_dag(
+        definition=make_definition(),
+        execution_options=NOT_PARTITIONED,
+        processing_tasks=[transform_a],
+        source=EtlSource.NONE,
+        with_s3_archivage=True,
+    )
+    without_archivage = create_etl_dag(
+        definition=make_definition(),
+        execution_options=NOT_PARTITIONED,
+        processing_tasks=[transform_a],
+        source=EtlSource.NONE,
+        with_s3_archivage=False,
+    )
+
+    with_order = linear_task_order(with_archivage)
+    without_order = linear_task_order(without_archivage)
+
+    assert "trigger_s3_archivage" in with_order
+    assert "copy_s3_files" not in with_order
+    assert "del_s3_files" not in with_order
+    assert with_order != without_order
+    assert "trigger_s3_archivage" not in without_order
+    assert "copy_s3_files" not in without_order
+    assert "del_s3_files" not in without_order

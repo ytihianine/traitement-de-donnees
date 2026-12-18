@@ -35,7 +35,19 @@ _FF_DISABLED_MESSAGES: dict[FeatureFlags, str] = {
 
 class AirflowDagRepository(DagRepository):
     def get_project_name(self, context: Mapping[str, Any]) -> str:
-        """Extract project name from context."""
+        """Extract project name from context, preferring the run `conf`.
+
+        The dedicated S3 archive DAG is shared between projects and parameterized at
+        runtime: it is triggered with `conf={"nom_projet": <projet>}`. Airflow does not
+        copy the run `conf` into `context["params"]`, so the `conf` value is read here
+        first and the static DAG param only serves as a fallback.
+        """
+        dag_run = context.get("dag_run")
+        conf = dag_run.get("conf") if isinstance(dag_run, Mapping) else getattr(dag_run, "conf", None)
+        conf_nom_projet = conf.get("nom_projet") if isinstance(conf, Mapping) else None
+        if conf_nom_projet:
+            return conf_nom_projet
+
         nom_projet = context.get("params", {}).get("nom_projet")
         if not nom_projet:
             raise ValueError("nom_projet must be defined in DAG parameters")
