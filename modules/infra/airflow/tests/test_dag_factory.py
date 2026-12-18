@@ -173,15 +173,22 @@ def test_grist_etl_chain_with_every_option() -> None:
         "ensure_partition",
         "copy_tmp_table_to_real_table",
         "refresh_views",
-        "build_dimension_models",
         "update_projet_snapshot_status",
+        "trigger_dbt_build",
         "trigger_s3_archivage",
         "delete_tmp_tables",
         "end_task",
     ]
     assert dag.get_task("download_grist_doc_to_s3").op_kwargs == {"dataset_name": "grist_doc"}  # type: ignore
     assert dag.get_task("create_projet_snapshot").op_kwargs == {"nom_projet_parent": "Projet parent"}  # type: ignore
-    assert dag.get_task("build_dimension_models").op_kwargs == {"project_dir_subpath": Path("dags/projet_test")}  # type: ignore
+    dbt_trigger_task = dag.get_task("trigger_dbt_build")
+    assert dbt_trigger_task.trigger_dag_id == "dbt_build"  # type: ignore[attr-defined]
+    assert dbt_trigger_task.conf == {  # type: ignore[attr-defined]
+        "nom_projet": "Projet test",
+        "dbt_project_subpath": "dags/projet_test",
+        "prod_schema": "test",
+    }
+    assert dbt_trigger_task.wait_for_completion is True  # type: ignore[attr-defined]
     trigger_task = dag.get_task("trigger_s3_archivage")
     assert trigger_task.trigger_dag_id == "s3_archivage"  # type: ignore[attr-defined]
     assert trigger_task.conf == {"nom_projet": "Projet test"}  # type: ignore[attr-defined]
@@ -227,6 +234,38 @@ def test_etl_chain_without_source_step_or_optional_steps() -> None:
         "trigger_s3_archivage",
         "delete_tmp_tables",
     ]
+
+
+def test_dbt_build_is_delegated_to_the_dedicated_dag_only_with_a_dbt_project() -> None:
+    with_dbt = create_etl_dag(
+        definition=make_definition(db_params=DBParams(prod_schema="schema_projet")),
+        execution_options=NOT_PARTITIONED,
+        processing_tasks=[transform_a],
+        source=EtlSource.NONE,
+        dbt_project_subpath=Path("dags/projet_test"),
+        with_s3_archivage=False,
+    )
+    without_dbt = create_etl_dag(
+        definition=make_definition(),
+        execution_options=NOT_PARTITIONED,
+        processing_tasks=[transform_a],
+        source=EtlSource.NONE,
+        with_s3_archivage=False,
+    )
+
+    # dbt is no longer built inline: the ETL run triggers the shared dbt DAG once the snapshot is done.
+    with_order = linear_task_order(with_dbt)
+    assert "build_dimension_models" not in with_order
+    assert with_order[-3:] == ["update_projet_snapshot_status", "trigger_dbt_build", "delete_tmp_tables"]
+    assert with_dbt.get_task("trigger_dbt_build").conf == {  # type: ignore[attr-defined]
+        "nom_projet": "Projet test",
+        "dbt_project_subpath": "dags/projet_test",
+        "prod_schema": "schema_projet",
+    }
+
+    without_order = linear_task_order(without_dbt)
+    assert "trigger_dbt_build" not in without_order
+    assert "build_dimension_models" not in without_order
 
 
 def test_s3_archivage_trigger_is_optional() -> None:

@@ -472,8 +472,8 @@ create_etl_dag(
 6. `ensure_partition`, seulement si au moins un dataset de `execution_options` est partitionné (`is_partitioned=True`, valeur par défaut)
 7. `copy_tmp_table_to_real_table`
 8. `refresh_views`, si `refresh_materialized_views=True`
-9. `dbt_build_models`, si `dbt_project_subpath` est renseigné
-10. `update_projet_snapshot_status`
+9. `update_projet_snapshot_status`
+10. `trigger_dbt_build`, qui déclenche le DAG dédié `dbt_build` et attend sa complétion ; seulement si `dbt_project_subpath` est renseigné
 11. `trigger_s3_archivage`, qui déclenche le DAG dédié `s3_archivage` et attend sa complétion ; absent si `with_s3_archivage=False`
 12. `delete_tmp_tables`
 13. Les étapes de `final_steps`, dans l'ordre (ex : déclencher les DAGs qui dépendent de celui-ci)
@@ -481,6 +481,28 @@ create_etl_dag(
 Les tables dont le DDL n'a pas de `PARTITION BY` doivent être déclarées avec `ExecutionOptions(is_partitioned=False)`.
 
 Un DAG qui ne suit pas cette chaîne (stockage Iceberg, DAG d'actions...) est déclaré avec `create_dag`.
+
+### Build dbt par un DAG dédié
+
+Le build des modèles dbt n'est plus exécuté en ligne dans le DAG ETL : il est délégué à un DAG
+d'action dédié **`dbt_build`** (`dags/applications/dbt_build/`), partagé entre tous les projets.
+Lorsque `dbt_project_subpath` est renseigné, la factory `create_etl_dag` déclenche ce DAG via un
+`TriggerDagRunOperator`, juste après `update_projet_snapshot_status`, en lui transmettant :
+
+```python
+conf={
+    "nom_projet": definition.nom_projet,
+    "dbt_project_subpath": "dags/...",  # dbt_project_subpath, sérialisé en chaîne
+    "prod_schema": definition.db_params.prod_schema,
+}
+```
+
+Le run ETL **attend la complétion** du build (`wait_for_completion=True`) : un échec du build dbt
+fait échouer le run ETL, avant l'archivage S3. Le snapshot du projet est en revanche déjà marqué
+comme terminé au moment du build.
+
+Le DAG `dbt_build` lit le projet dbt et le schéma cible depuis le `conf` du run. Un déclenchement
+sans `conf` ne désigne aucun projet dbt : aucun modèle n'est construit.
 
 ### Archivage S3 par un DAG dédié
 

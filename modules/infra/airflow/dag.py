@@ -33,6 +33,18 @@ _FF_DISABLED_MESSAGES: dict[FeatureFlags, str] = {
 }
 
 
+def get_dag_run_conf(context: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Return the `conf` of the current run, or an empty mapping when the run has none.
+
+    The shared DAGs (`s3_archivage`, `dbt_build`) are parameterized at runtime through the `conf`
+    passed by the `TriggerDagRunOperator` of the ETL factory. `context["dag_run"]` is a mapping in
+    tests and a DagRun object at runtime: both are supported.
+    """
+    dag_run = context.get("dag_run")
+    conf = dag_run.get("conf") if isinstance(dag_run, Mapping) else getattr(dag_run, "conf", None)
+    return conf if isinstance(conf, Mapping) else {}
+
+
 class AirflowDagRepository(DagRepository):
     def get_project_name(self, context: Mapping[str, Any]) -> str:
         """Extract project name from context, preferring the run `conf`.
@@ -42,9 +54,7 @@ class AirflowDagRepository(DagRepository):
         copy the run `conf` into `context["params"]`, so the `conf` value is read here
         first and the static DAG param only serves as a fallback.
         """
-        dag_run = context.get("dag_run")
-        conf = dag_run.get("conf") if isinstance(dag_run, Mapping) else getattr(dag_run, "conf", None)
-        conf_nom_projet = conf.get("nom_projet") if isinstance(conf, Mapping) else None
+        conf_nom_projet = get_dag_run_conf(context=context).get("nom_projet")
         if conf_nom_projet:
             return conf_nom_projet
 

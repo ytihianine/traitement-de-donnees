@@ -16,11 +16,11 @@ from typing import Any
 
 from airflow.sdk import DAG
 from airflow.sdk.bases.operator import chain
+from dags.applications.dbt_build.tasks import trigger_dbt_build
 from dags.applications.s3_archivage.tasks import trigger_s3_archivage
 
 from modules.domain.dag.model import DagStatus, DBParams, FeatureFlagsEnable
 from modules.domain.pipeline.model import ExecutionOptions
-from modules.infra.airflow.common_tasks.dbt.tasks import dbt_build_models
 from modules.infra.airflow.common_tasks.grist import download_grist_doc_to_s3
 from modules.infra.airflow.common_tasks.s3 import looking_for_files
 from modules.infra.airflow.common_tasks.sql import (
@@ -118,8 +118,13 @@ def create_etl_dag(
     """Create a DAG running the standard ETL chain around the project's own processing steps.
 
     Chain: validate params -> fetch the source -> create the project snapshot -> create tmp tables
-    -> `processing` -> ensure partitions -> copy tmp tables to prod -> refresh materialized views -> dbt build
-    -> mark the snapshot as done -> trigger the dedicated S3 archive DAG -> delete tmp tables -> `final_tasks`.
+    -> `processing` -> ensure partitions -> copy tmp tables to prod -> refresh materialized views
+    -> mark the snapshot as done -> trigger the dedicated dbt build DAG -> trigger the dedicated S3 archive DAG
+    -> delete tmp tables -> `final_tasks`.
+
+    The dbt build is delegated to the dedicated `dbt_build` DAG, which receives the project name, the dbt
+    project sub-path and the prod schema through the run `conf` and is awaited before the run goes on. It is
+    skipped when `dbt_project_subpath` is not set.
 
     The S3 archivage is delegated to the dedicated `s3_archivage` DAG, which archives
     (`copy_s3_files`) then cleans (`del_s3_files`) the project's S3 files in order and is
@@ -132,8 +137,8 @@ def create_etl_dag(
         execution_options: Execution options of every dataset of the DAG, keyed by dataset name.
         processing_tasks: Stages that fill the tmp tables, run in order (see `create_dag`).
         source: Where the raw data comes from.
-        dbt_project_subpath: dbt project path relative to the repo root, e.g. `Path("dags/sg/dsci/demo")`.
-            No dbt build when None.
+        dbt_project_subpath: dbt project path relative to the repo root, e.g. `Path("dags/sg/dsci/demo")`,
+            built in `definition.db_params.prod_schema` by the dedicated `dbt_build` DAG. No dbt build when None.
         nom_projet_parent: Project whose latest completed snapshot is the parent of this DAG's snapshot.
         refresh_materialized_views: Refresh the materialized views of the prod schema once the data is loaded.
         final_tasks: Stages run after the cleanup, e.g. to trigger the DAGs that depend on this one.
@@ -158,8 +163,19 @@ def create_etl_dag(
         partial(ensure_partition, execution_options=execution_options),
         partial(copy_tmp_table_to_real_table, execution_options=execution_options),
         *([refresh_views] if refresh_materialized_views else []),
-        *([partial(dbt_build_models, project_dir_subpath=dbt_project_subpath)] if dbt_project_subpath else []),
         update_projet_snapshot_status,
+        *(
+            [
+                partial(
+                    trigger_dbt_build,
+                    nom_projet=definition.nom_projet,
+                    dbt_project_subpath=dbt_project_subpath,
+                    prod_schema=definition.db_params.prod_schema,
+                )
+            ]
+            if dbt_project_subpath
+            else []
+        ),
         *([partial(trigger_s3_archivage, nom_projet=definition.nom_projet)] if with_s3_archivage else []),
         delete_tmp_tables,
         *final_tasks,

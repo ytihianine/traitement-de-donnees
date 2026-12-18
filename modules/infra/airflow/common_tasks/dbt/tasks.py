@@ -8,7 +8,7 @@ from modules.constants import DEFAULT_PG_DATA_CONN_ID, get_root_folder
 from modules.containers import DEFAULT_DAG_REPO
 from modules.domain.dag.model import FeatureFlags
 from modules.domain.dag.repository import DagRepository
-from modules.infra.airflow.dag import should_skip_task
+from modules.infra.airflow.dag import get_dag_run_conf, should_skip_task
 from modules.infra.database.factory import DatabaseType, DbConfig, create_db_handler
 
 
@@ -75,24 +75,43 @@ def run_dbt_build(
 
 @task(task_id="build_dimension_models")
 def dbt_build_models(
-    project_dir_subpath: Path,
     pg_conn_id: str = DEFAULT_PG_DATA_CONN_ID,
     dag_repo: DagRepository = DEFAULT_DAG_REPO,
     **context,
 ) -> None:
     """
-    Build the configuration project dimension models with dbt.
+    Build the dbt models of the project carried by the run `conf`.
+
+    The task runs in the shared `dbt_build` DAG, which the ETL factory triggers with
+    `conf={"nom_projet": ..., "dbt_project_subpath": ..., "prod_schema": ...}`. The dbt project and
+    the target schema therefore come from the run `conf`, not from the static DAG params.
+    A run without `dbt_project_subpath` in its `conf` (e.g. a manual trigger) builds nothing.
 
     Args:
-        project_dir_subpath (Path): The sub-path to the dbt project directory.
         pg_conn_id (str): The Postgres connection ID.
         dag_repo (DagRepository): The DAG repository instance.
         **context: Additional context passed by Airflow.
+
+    Raises:
+        ValueError: The `conf` gives a dbt project but no target schema.
     """
     if should_skip_task(context=context, feature_flag=FeatureFlags.DB):
         return
 
-    db_info = dag_repo.get_db_info(context=context)
+    nom_projet = dag_repo.get_project_name(context=context)
+    conf = get_dag_run_conf(context=context)
+    dbt_project_subpath = conf.get("dbt_project_subpath")
+    if not dbt_project_subpath:
+        logging.info(msg=f"No dbt_project_subpath in the run conf of project {nom_projet!r} -> nothing to build")
+        return
+
+    prod_schema = conf.get("prod_schema")
+    if not prod_schema:
+        raise ValueError(f"prod_schema must be defined in the run conf to build {dbt_project_subpath}")
+
+    project_dir_subpath = Path(dbt_project_subpath)
+    logging.info(msg=f"Building dbt project {project_dir_subpath} of {nom_projet!r} in schema {prod_schema!r}")
+
     connection = create_db_handler(
         db_type=DatabaseType.POSTGRES,
         db_config=DbConfig(connection_id=pg_conn_id),
@@ -117,7 +136,7 @@ def dbt_build_models(
         tmp_dir=tmp_dir,
         db_host=str(required_connection_values["host"]),
         db_name=str(required_connection_values["dbname"]),
-        db_schema=db_info.prod_schema,
+        db_schema=prod_schema,
         db_user=str(required_connection_values["user"]),
         db_password=str(connection.get("password") or ""),
     )
