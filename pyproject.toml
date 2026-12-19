@@ -28,7 +28,7 @@ default = [
     "psycopg[binary]==3.3.9",
     "dbt-postgres==1.11.0",
     "duckdb==2.0.1",
-    "dbt-trino==1.1.1",
+    "dbt-trino==1.12.0",
 ]
 
 # ---- Airflow core ----------------------------------------------------------
