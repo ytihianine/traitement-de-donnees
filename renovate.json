@@ -1,6 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "minimumReleaseAge": "7 days",
   "extends": [
     "config:recommended"
-  ]
+  ],
+  "prConcurrentLimit": 0,
 }
