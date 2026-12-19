@@ -45,7 +45,7 @@ airflow-providers = [
     "apache-airflow-providers-amazon==9.42.0",
     "apache-airflow-providers-celery==4.0.1",
     "apache-airflow-providers-common-compat==1.23.1",
-    "apache-airflow-providers-common-io==1.11.1",
+    "apache-airflow-providers-common-io==1.11.2",
     "apache-airflow-providers-common-messaging==2.2.0",
     "apache-airflow-providers-common-sql==2.3.0",
     "apache-airflow-providers-http==6.4.1",
