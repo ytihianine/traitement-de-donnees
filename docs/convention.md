@@ -17,7 +17,7 @@ Tous les dags doivent êtres organisés de la façon suivante:
 .
 ├── dags
 │   ├── projet_X
-│   │   ├── grist
+│   │   ├── grist (Optionnel)
 │   │   │   ├── sql   # Contient les scripts sql
 │   │   │   │   └── projet_X.sql
 │   │   │   ├── config.py   # Configuration propre au dag (execution_options, constantes ...)
@@ -28,7 +28,8 @@ Tous les dags doivent êtres organisés de la façon suivante:
 │   │   │   ├── types.py   # (Optionnel) Types propres au dag
 │   │   │   ├── readme.md   # Documentation du dag
 │   │   │   ├── tests    # (Optionnel) Tests du processing
-│   │   │   └── tasks.py  # Contient les tâches spécifiques au dag
+│   │   │   ├── tasks.py  # Contient les tâches spécifiques au dag
+|   |   |   └── dbt_project.yml Contient les configurations importantes pour les modèles DBT 
 ```
 
 ## S3
@@ -83,6 +84,25 @@ En complément, le suffix `_vw` doit être rajouté pour faciliter la recherche.
 
 Les colonnes suivent les même règles que les tables.
 En complément, si une même information est présente dans plusieurs tables, il faut s'assurer de conserver le même nom de colonne par cohérence.
+
+### Modèles DBT
+
+- dbt_project.yml:
+  Chaque projet doit avoir un nom.
+  `name: PROJECT_NAME`
+  
+  Ensuite, on indique où trouver les modèles.
+  `models: PROJECT_NAME: MODEL_THEME`
+
+- models/sources.yml:
+  Ce fichier va venir lister toutes les tables qui pourront par la suite être utilisées lors de la création des modèles DBT.
+  `sources: - name: PROJECT_NAME schema: SCHEMA_NAME tables: ALL_TABLES`
+
+- models/theme/file.sql:
+  Les modèles sont classés selon leurs besoins métiers.
+  Ils contiennent une requête SQL classique en utilisant lors de l'étape SELECT:
+  - la fonction `ref` pour faire référence à un modèle DBT
+  - la fonction `source` pour faire référence à pour faire référence à une table déclarée dans le fichier sources.yml
 
 ## Grist
 Ces conventions visent à faciliter le traitement des données issues de Grist.
